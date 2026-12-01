@@ -1,4 +1,6 @@
-"""Runs the days: the morning report, the night (the planner writes the diary, tidies the memory and plans), resuming a day after a restart, noticing the day end, and bedtime."""
+"""Runs the days. Each day: the morning report, the agent playing until it calls sleep(), then the night: held at its first
+screen (in multiplayer, everyone waits), the planner writes the diary, tidies the memory and plans tomorrow; then the screens
+run (the planner chooses any profession) and the day is saved."""
 
 from __future__ import annotations
 
@@ -7,30 +9,28 @@ import dataclasses
 import json
 from collections.abc import Awaitable, Callable
 
-from . import memory as kv
-
 from . import look
-from .brain import Brain, OutOfBudget
+from .agent import Agent, ModelFailed
+from .dataset import Dataset
 from .driver import BridgeError, HumanControl
 from .game import ActionError, Game
 from .look import STATUS, news, render, status
+from .memory import Memory
 from .planner import Planner, record
 from .script import Context
-from .storage import SaveData, day_key
+from .storage import SEASONS, SaveData, day_key
 
 
 class Director:
-    def __init__(self, game: Game, brain: Brain, ctx: Context, *, save: SaveData, planner: Planner | None = None, show: Callable[..., None] = lambda kind, text, data=None, ok=True: None):
-        self.game, self.brain, self.ctx, self.planner = game, brain, ctx, planner
+    def __init__(self, game: Game, agent: Agent, ctx: Context, *, save: SaveData, planner: Planner | None = None, show: Callable[..., None] = lambda kind, text, data=None, ok=True: None, dataset: Dataset | None = None):
+        self.game, self.agent, self.ctx, self.planner, self.dataset = game, agent, ctx, planner, dataset
         if planner:
             planner.show = self.show
         self.save = save
         self._show = show
         self.after_result: Callable[[], Awaitable[None]] | None = None  # e.g. to draw the map
         self.ended = False  # the day ended without sleep
-        self.date: str | None = None
-        self._context_failed = False
-        ctx.memory = kv.Memory(save.memory_file)
+        ctx.memory = Memory(save.memory_file)
         ctx.before_action = self.wait_for_control  # the player may have taken control
 
     def show(self, kind: str, text: str, data: dict | None = None, ok: bool = True) -> None:
@@ -41,19 +41,11 @@ class Director:
             pass  # a full disk mustn't stop play
         self._show(kind, text, data, ok)
 
-    # --- memory, the diary, the context ------------------------------------------------------------------
-
-    @property
-    def memory(self) -> kv.Memory:
-        return self.ctx.memory
-
-    def diary(self, days: int = 7) -> list[dict]:
-        """The last few days' summaries, oldest first."""
-        file = self.save.diary_file
-        return [json.loads(l) for l in file.read_text().splitlines() if l.strip()][-days:] if file.exists() else []
+    # --- the diary ----------------------------------------------------------------------------------------
 
     def write_diary(self, date: str, text: str, summary: str = "") -> None:
-        """Keep the planner's diary of the day, ended by the day's numbers as they are, so the coming days remember it."""
+        """Keep the planner's diary of the day, ended by the day's numbers (diary.jsonl: for the view and for people; the planner
+        keeps its own diaries in its conversation)."""
         text = f"{text}\nEnd of day: {summary}" if text and summary else text
         if not text:
             return
@@ -61,16 +53,6 @@ class Director:
         with self.save.diary_file.open("a") as f:
             f.write(json.dumps({"date": date, "summary": text}) + "\n")
         self.show("notes", f"diary, {date}: {text}")
-
-    def save_context(self, messages: list[dict]) -> None:
-        if not self.date:
-            return
-        try:
-            self.save.save_context(self.date, messages, self.brain.usage.turns)
-        except (OSError, TypeError, ValueError) as ex:
-            if not self._context_failed:
-                self._context_failed = True
-                self.show("error", f"couldn't save the agent's context: {ex}")
 
     # --- the player ----------------------------------------------------------------------------------------
 
@@ -81,47 +63,41 @@ class Director:
         while self.game.d.human:
             await asyncio.sleep(1)
             await self.game.read("state")
-        self.brain.tell("PLAYER: I took control for a while and gave it back. Check what changed.")
+        self.agent.tell("PLAYER: I took control for a while and gave it back. Check what changed.")
 
     # --- days ----------------------------------------------------------------------------------------------
 
-    async def play(self, days: int = 0) -> None:
-        """Play this many days, or (0) until the program is stopped."""
+    async def play(self, days: int = 0, budget: float = 0.0) -> None:
+        """Play this many days, or (0) until the program is stopped; with a budget (USD), stop after the day that goes over it."""
+        await self.night_screens()  # a run stopped partway through a night finishes it first
         played = 0
         while not days or played < days:
             await self.day()
             played += 1
+            if budget and self.dataset and self.dataset.total > budget:
+                self.show("info", f"stopping: ${self.dataset.total:.4f} spent, over the budget of ${budget}")
+                return
 
     async def day(self) -> None:
         g = self.game
         await self.wait_for_control()
-        self.brain.reset()
-        self.ctx.finished = False
-        self.ctx.only_tools = None
-        await self.night()
+        self.agent.reset()
+        self.ctx.finished, g.sales = False, []
         await self._settle_morning()
-        date = self.date = await g.date()
-        self.brain.custom_id = f"{self.save.folder}-{day_key(date)}"
+        date = await g.date()
+        self.agent.custom_id = f"{self.save.folder}-{day_key(date)}"
         self.show("day", date)
         self.show("status", "", {"status": await g.read(STATUS)})  # the view's clock and farmer, before any action
-        start = await g.read({"money": "player.money", "skills": "player.skills"})
-        prompt = await self.opening(date)
-        today = await g.read("time.total")
+        start = await g.read({"money": "player.money", "skills": "player.skills", "year": "time.year", "season": "time.season", "day": "time.day"})
+        report = await self.report()  # a run stopped partway through a day starts it again from here, as the game does
+        self.show("report", report)
         self.ended = False
-        nudges = 0
+        today = await g.read("time.total")
         watch = asyncio.create_task(self.watch(today))
         try:
-            while not self.ctx.finished and not self.ended:
-                await self.think(prompt)
-                if self.ctx.finished or self.ended:
-                    break
-                nudges += 1
-                if nudges > 3:
-                    break
-                self.show("wake", "no script is running")
-                prompt = f"{await status(g)}\nThe day isn't over. Keep playing, or update your memory and sleep."
-        except OutOfBudget as ex:
-            self.show("info", f"out of budget for today: {ex}")
+            await self.think(f"{report}\n\nStart the farmer on a short first script now (the chores you know); read and plan the rest while it runs.")
+        except ModelFailed as ex:
+            self.show("error", f"the agent stopped: {ex}")
         except HumanControl:
             await self.wait_for_control()
             self.show("info", "continuing the day")
@@ -130,17 +106,34 @@ class Director:
             watch.cancel()
         if self.ended:
             self.show("info", "the farmer passed out")
-        elif not self.ctx.finished:
-            await self.last_words()
+        elif not self.ctx.finished:  # the agent's day ends with sleep(); it failed before that
             await self.force_sleep()
-        # the day is over once the farmer is in bed: its diary and saves don't wait for the night, which opens the next day
-        summary = await self.day_summary(start)
-        self.write_diary(date, await self.plan_tomorrow(date, summary), summary)
+        await self.night(date, start, today)
+
+    async def night(self, date: str, start: dict, today: int) -> None:
+        """The farmer is in bed. The night is held at its first screen while the planner reads the day (and what that screen
+        shows, like the shipping total) and plans tomorrow: the next day can't start meanwhile, in multiplayer for anyone.
+        A night without screens is already morning: single-player pauses it in the game menu; in multiplayer the clock runs.
+        Then the screens run (the planner chooses any profession), and the day ends with its numbers and is saved."""
+        g = self.game
+        self.ctx.last_night = await g.finish_night(today, hold=True)  # today: in multiplayer, waiting in bed for the others isn't morning
+        if "holding" not in self.ctx.last_night:
+            await g.pause()  # the next day's ready() closes the menu
+        diary = await self.plan_tomorrow(date, self.day_summary(start, await self._numbers()))
+        await self.night_screens()
+        now = await self._numbers()
+        summary = self.day_summary(start, now)
+        if self.dataset:
+            await self.send_metrics(start, now)
+        self.write_diary(date, diary, summary)
         self.ctx.memory.save()  # everything reaches disk only now that the day is over, as the game's own save does
-        self.save_context(self.brain.messages)
+        try:
+            self.save.save_context(date, self.agent.messages, self.agent.usage.turns)
+        except (OSError, TypeError, ValueError) as ex:
+            self.show("error", f"couldn't save the agent's context: {ex}")
         if self.planner:
             self.planner.save()
-        self.show("info", f"usage: {self.brain.usage}", {"usage": dataclasses.asdict(self.brain.usage)})
+        self.show("info", f"usage: {self.agent.usage}", {"usage": dataclasses.asdict(self.agent.usage)})
         self.save.end_day()
 
     async def plan_tomorrow(self, date: str, summary: str) -> str:
@@ -149,7 +142,7 @@ class Director:
         Returns its diary of the day."""
         if not self.planner:
             return ""
-        parts = [f"# The day, as the agent played it\n{record(self.brain.messages) or '(nothing recorded)'}",
+        parts = [f"# The day, as the agent played it\n{record(self.agent.messages) or '(nothing recorded)'}",
                  f"# The day's numbers\n{summary or '(not read)'}"]
         try:
             g = self.game
@@ -159,58 +152,85 @@ class Director:
         except BridgeError as ex:
             parts.append(f"(the farmer's state couldn't be read: {ex})")
         self.show("info", "the planner is planning tomorrow")
-        diary = await self.planner.night(date, "\n\n".join(parts), self.memory)
+        diary = await self.planner.night(date, "\n\n".join(parts), self.ctx.memory)
         self.show("info", f"the planner used {self.planner.tokens:,} tokens")
         return diary
 
-    async def day_summary(self, start: dict) -> str:
-        """The day in numbers: money, what was shipped and sold for how much, and level-ups. (The night's shipping total is in the next morning's report.)"""
+    async def send_metrics(self, start: dict, now: dict | None) -> None:
+        """The day's numbers for the dataset: what it cost (every model call: the agent's, the planner's, the web helper's), gold,
+        turns, and the race: the Community Center's bundles and rooms done, against the game day (Spring 1 of year 1 is 1)."""
+        d = self.dataset
+        d.metric("cost_usd", d.take_spent())
+        d.metric("turns", self.agent.usage.turns)
+        d.metric("game_day", (start["year"] - 1) * 112 + SEASONS.index(str(start["season"]).lower()) * 28 + start["day"])
+        if now:
+            d.metric("gold_earned", now["money"] - start["money"])  # after the night, so the shipping income counts
+            d.metric("money", now["money"])
         try:
-            now = await self.game.read({"money": "player.money", "skills": "player.skills"})
+            bundles = [b for b in await self.game.read("player.bundles") if 0 <= b["area"] < 6]  # the six rooms (not the Joja Missing Bundle)
         except BridgeError:
+            return
+        d.metric("bundles_done", sum(b["done"] for b in bundles))
+        d.metric("cc_rooms_done", sum(all(b["done"] for b in bundles if b["area"] == area) for area in {b["area"] for b in bundles}))
+
+    async def _numbers(self) -> dict | None:
+        try:
+            return await self.game.read({"money": "player.money", "skills": "player.skills"})
+        except BridgeError:
+            return None
+
+    def day_summary(self, start: dict, now: dict | None) -> str:
+        """The day in numbers: money, what was sold, level-ups, and what the night's screens showed so far (shipping, level-ups,
+        the professions chosen)."""
+        if not now:
             return ""
         parts = [f"money {start['money']}g -> {now['money']}g ({now['money'] - start['money']:+}g)"]
         if self.game.sales:
             parts.append("sales: " + ", ".join(self.game.sales))
-            self.game.sales = []
         parts += [f"{skill} level {start['skills'].get(skill, 0)} -> {level}" for skill, level in (now.get("skills") or {}).items()
                   if isinstance(level, int) and level > (start.get("skills") or {}).get(skill, 0)]
+        night = self.ctx.last_night or {}
+        if night.get("notes"):
+            parts.append("the night: " + ", ".join(night["notes"]))
+        if night.get("chose"):
+            parts.append("professions chosen: " + night["chose"])
         return "; ".join(parts)
 
-    async def night(self) -> None:
-        """The night before this day, if it's still on: its screens, and a profession for the agent to choose (in this day's
-        fresh context: what it chooses is in this morning's report and so in today's diary)."""
+    async def night_screens(self) -> None:
+        """The night's screens (shipping, level-ups) until morning, if the night is on. The planner chooses any profession offered.
+        What the night brought is kept in ctx.last_night, for the day's numbers and the next morning's report."""
         g = self.game
         try:
             if not await g.read("state.night or menu.type == 'LevelUpMenu' or menu.type == 'ShippingMenu'"):
                 return
         except BridgeError:
             return
-        await self.settle_choices(await g.finish_night())
+        result, chose = await g.finish_night(), []
+        while result.get("needs_choice"):
+            self.show("wake", f"a profession to choose ({result['needs_choice']})")
+            option = await self.planner.choose(result["needs_choice"], result["professions"]) if self.planner else None
+            if option is None:
+                self.show("info", "no profession was chosen; the choice is left open in the game")
+                break
+            chose.append(result["professions"][option])
+            self.show("notes", f"the planner chose {chose[-1]}")
+            previous, result = result, await g.choose_profession(option)
+            if result == previous:  # the click didn't take
+                break
+        self.ctx.last_night = {**result, "chose": "; ".join(chose)} if chose else result
 
-    async def opening(self, date: str) -> str:
-        """The day's first prompt: the morning report. (A run stopped partway through a day starts it again, as the game does.)"""
-        report = await self.report()
-        self.show("report", report)
-        return f"{report}\n\nStart the farmer on a short first script now (the chores you know); read and plan the rest while it runs."
-
-    async def think(self, prompt: str, turns: int | None = None) -> None:
-        """Let the model play, showing what it does; turns caps how many more model turns it gets."""
-        if turns:
-            self.brain.max_turns = self.brain.usage.turns + turns
-        try:
-            async for s in self.brain.think(prompt):
-                self.show(s.kind, s.text, s.data, s.ok)
-                if s.kind == "result" and self.after_result:
-                    await self.after_result()
-        finally:
-            self.brain.max_turns = None
+    async def think(self, prompt: str) -> None:
+        """Let the agent play, showing what it does, until it calls sleep() or the day ends without it."""
+        async for s in self.agent.think(prompt):
+            self.show(s.kind, s.text, s.data, s.ok)
+            if s.kind == "result" and self.after_result:
+                await self.after_result()
 
     async def watch(self, today: int) -> None:
         """While the day is played, notice it ending without sleep (passing out)."""
         while not self.ctx.finished:
             await asyncio.sleep(2)
-            job = self.brain.runner.current
+            job = self.agent.runner.current
             if job and job.name == "sleep":
                 continue  # going to bed ends the day on purpose
             try:
@@ -219,37 +239,8 @@ class Director:
                 continue
             if not self.ctx.finished and (t["total"] != today or t["night"] or t["out"]):
                 self.ended = True
-                self.brain.interrupt("the day ended")
+                self.agent.interrupt("the day ended")
                 return
-
-    async def last_words(self) -> None:
-        """Before the director ends a day, let the model update its memory."""
-        self.ctx.only_tools = {"remember", "forget"}
-        try:
-            await self.think("You're out of turns for today, so the farmer will be put to bed now. Before that, update your memory: "
-                             "remember what you learned today and your plan for tomorrow, and forget what's stale. Only remember and forget work now.", turns=3)
-        except OutOfBudget:
-            pass
-        finally:
-            self.ctx.only_tools = None
-
-    async def settle_choices(self, result: dict) -> None:
-        """Ask the model about anything the night screens need decided."""
-        self.ctx.last_night = result
-        for _ in range(3):
-            if not result.get("needs_choice"):
-                return
-            self.ctx.finished = False
-            self.show("wake", f"a profession to choose ({result['needs_choice']})")
-            options = "\n".join(result["professions"])
-            known = "\n\n".join(p for p in (self.planner.morning() if self.planner else "", self.memory.section()) if p)
-            await self.think(f"{known}\n\nThe night before the new day: {result['needs_choice']}! Choose a profession, "
-                             f"which is permanent:\n{options}\nAnswer by running the script answer(0) or answer(1). The morning report follows.", turns=3)
-            if self.ctx.finished:
-                return
-            if not await self.game.read("menu.type == 'LevelUpMenu' and menu.raw.isProfessionChooser"):
-                return
-        self.show("info", "the model didn't choose a profession; leaving the choice open in the game")
 
     async def _settle_morning(self) -> None:
         for _ in range(5):
@@ -268,9 +259,7 @@ class Director:
         g = self.game
         overnight = news(g.drain_journal())
         state = await look.state(g)
-        parts = [p for p in (self.planner.morning() if self.planner else "", self.memory.section()) if p]
-        if week := self.diary():
-            parts.append("# The last days (the planner's diary)\n" + "\n".join(f"- {d['date']}: {d['summary']}" for d in week))
+        parts = [p for p in (self.planner.morning() if self.planner else "", self.ctx.memory.section()) if p]
         if self.ctx.last_night:
             night = {k: v for k, v in self.ctx.last_night.items() if k in ("notes", "chose")}
             if night.get("notes") or night.get("chose"):
@@ -293,13 +282,10 @@ class Director:
                         await g.close_menu()
             await g.sleep()
         except ActionError as ex:
-            self.show("info", f"couldn't get to bed ({ex}); waiting for the day to end")
-            day = await g.read("time.total")
-            for _ in range(60):
-                await g.step(6000, {"next": f"time.total != {day} and state.free", "menu": "state.menu", "night": "state.night"})
-                if await g.read("state.night") or await g.read("menu.type") in ("LevelUpMenu", "ShippingMenu"):
-                    await g.finish_night(day)
-                if await g.read("time.total") != day:
+            self.show("info", f"couldn't get to bed ({ex}); waiting for the farmer to pass out")
+            for _ in range(60):  # the night's screens are night_screens' to go through
+                await g.step(6000, {"night": "state.night", "menu": "state.menu"})
+                if await g.read("state.night"):
                     break
                 if await g.read("state.menu"):
                     await g.auto_close() or await g.press("Escape", after=20)

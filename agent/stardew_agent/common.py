@@ -3,10 +3,20 @@
 from __future__ import annotations
 
 import difflib
+from dataclasses import dataclass, field
 from collections.abc import Iterable
 
 Tile = tuple[int, int]
 FREE = "state.free"
+
+
+@dataclass
+class Outcome:
+    """What a tool call or an action tells the model: its text, and whether it worked."""
+
+    text: str
+    ok: bool = True
+    shown: dict = field(default_factory=dict)  # what the display needs
 
 
 class ActionError(Exception):

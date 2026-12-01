@@ -75,7 +75,8 @@ async def till(g: Game, within: set[Tile]) -> dict:
     if not todo:
         tilled = len([t for t in within if t in set(await tiles(g, "terrain", "kind == 'dirt'"))])
         return {"tilled": 0, "note": f"nothing to till there ({tilled} of {len(within)} tiles already tilled; the rest can't be dug or are covered)"}
-    return {**await gather(g, todo, tool="hoe"), "skipped": len(within) - len(todo)}
+    done = await gather(g, todo, tool="hoe")
+    return {"tilled": done.pop("done"), **done, "skipped": len(within) - len(todo)}
 
 
 async def plant(g: Game, item: str, within: set[Tile]) -> dict:
@@ -422,10 +423,10 @@ async def fish(g: Game, casts: int, at: Tile | None = None) -> dict:
         await g.ready()
         energy, slots = await g.read(["player.energy", "player.free_slots"])
         if energy < 10:
-            result["note"] = "stopped: low energy"
+            result["stopped"] = "low energy"
             break
         if slots == 0:
-            result["note"] = "stopped: inventory full"
+            result["stopped"] = "the backpack is full"
             break
         result["casts"] += 1
         await g.d.run(
@@ -478,6 +479,16 @@ async def fight(g: Game, radius: int = 12, max_ticks: int = 3600) -> dict:
     return {**result, "got": {k: n - before.get(k, 0) for k, n in after.items() if n > before.get(k, 0)}}
 
 
+SKULL = 120  # Skull Cavern floors are mine levels past this
+
+
+def floor(level: int | None) -> dict:
+    """A mine level as mine.cave and mine.level say it: "mines" or "skull", and the floor, Skull Cavern floors counting from 1 too."""
+    if level is None:
+        return {"cave": None, "level": None}
+    return {"cave": "skull", "level": level - SKULL} if level > SKULL else {"cave": "mines", "level": level}
+
+
 async def enter_mine(g: Game, to: int | None) -> None:
     """From anywhere, into the mines: by the elevator to floor to (by default the deepest stop reached), else down the ladder."""
     if await g.read("location.name") != "Mine":
@@ -493,10 +504,10 @@ async def enter_mine(g: Game, to: int | None) -> None:
         raise ActionError("can't find the way into the mines")
     await g.interact([(target["x"], target["y"])])
     if await g.read("menu.type") == "MineElevatorMenu":
-        floor = str(min(120, to or deepest // 5 * 5))
-        if not await g.click_component(name=floor, after=30):
+        stop = str(min(SKULL, to or deepest // 5 * 5))
+        if not await g.click_component(name=stop, after=30):
             await g.close_menu()
-            raise ActionError(f"the elevator doesn't offer floor {floor}")
+            raise ActionError(f"the elevator doesn't offer floor {stop}")
     await g.settle()
     if await g.read("location.mine_level") is None:
         raise ActionError("couldn't get into the mines")
@@ -511,7 +522,7 @@ async def descend(g: Game, to: int | None = None) -> dict:
         if await g.read("location.mine_level") is not None:
             await g.go("Mine")  # up and out, to the elevator
         await enter_mine(g, to)
-        return {"level": await g.read("location.mine_level")}
+        return floor(await g.read("location.mine_level"))
     state = await g.read({"ladders": "location.ladders", "name": "location.name", "health": "player.health", "max": "player.max_health", "me": "player.StandingPixel",
                           "monsters": {"from": "location.monsters", "where": "not hidden"}})
     ladders = [l for l in state["ladders"] if l["kind"] == "down"] or [l for l in state["ladders"] if l["kind"] == "shaft"]
@@ -542,4 +553,4 @@ async def descend(g: Game, to: int | None = None) -> dict:
         await g.settle()
     if await g.read("location.name") == state["name"]:
         raise ActionError("took the ladder, but stayed on this floor")
-    return {"level": await g.read("location.mine_level")}
+    return floor(await g.read("location.mine_level"))

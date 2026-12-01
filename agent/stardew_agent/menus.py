@@ -157,13 +157,13 @@ class Menus:
         finally:
             if await self.read("menu != null"):
                 await self.close_menu()
-        return {"crafted": f"{match['name']} x{made}"}
+        return {"crafted": f"{match['name']} x{made}", "count": made}
 
     async def collect_rewards(self) -> dict:
         """Take money rewards from completed quests, through the journal."""
         done = [q for q in await self.read("player.quests") if q.get("complete")]
         if not done:
-            return {"collected": "nothing to collect"}
+            return {"collected": 0}
         await self.ready()
         before = await self.read("player.money")
         await self.press(self.keys["journal"], after=15)
@@ -195,4 +195,4 @@ class Menus:
         for _ in range(2):
             if await self.read("menu != null"):
                 await self.press("Escape", after=15)
-        return {"collected": f"{await self.read('player.money') - before}g"}
+        return {"collected": await self.read("player.money") - before}

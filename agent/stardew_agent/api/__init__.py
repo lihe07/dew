@@ -11,7 +11,7 @@ from . import items, people, places, screen, trade, where, world  # noqa: F401  
 from .base import REGISTRY, Api, signature
 from .world import World
 
-HOME = {"farm", "farmhouse", "home", "house", "bed"}
+HOME = {"farm", "farmhouse"}  # what go takes (case doesn't matter) for the way home
 
 
 def wire_names() -> dict[str, tuple[type[Api], Callable]]:
@@ -44,7 +44,7 @@ def spec() -> dict:
         return {m: [signature(fn), doc(fn)] for m, fn in cls.methods().items() if fn.kind != "field" and m not in ("each", "get")}
 
     classes = {name: {"single": cls.live, "value": cls.value, "doc": doc(cls), "fields": {} if cls.live else dict(cls.fields), "live_fields": cls.live_fields(),
-                      "methods": methods(cls), "each": "each" in cls.methods(), "get": "get" in cls.methods()}
+                      "methods": methods(cls), "each": "each" in cls.methods(), "get": "get" in cls.methods(), "brief": list(cls.brief)}
                for name, cls in REGISTRY.items() if cls is not World}
     return {"functions": methods(World), "classes": classes, "globals": {cls.var: name for name, cls in REGISTRY.items() if cls.live and cls is not World}}
 
@@ -75,4 +75,4 @@ def reference() -> str:
 def recovers(name: str, args: dict) -> bool:
     """Actions which cure low health, low energy, or the late hour, so safety lets them run."""
     target = args.get("target")
-    return name in ("sleep", "soak", "Item.eat") or name == "go" and isinstance(target, str) and target.strip().lower().replace(" ", "") in HOME
+    return name in ("sleep", "soak", "Item.eat") or name == "go" and isinstance(target, str) and target.lower() in HOME

@@ -13,10 +13,9 @@ default:
 
 # --- your game ---------------------------------------------------------------
 
-# Let the agent play your running game, e.g. `just play --days 3`
-[positional-arguments]
-play *args:
-    cd agent && STARDEW_DATA="{{data}}" uv run stardew play "$@"
+# Let the agent play your running game (settings: stardew.toml)
+play:
+    cd agent && STARDEW_DATA="{{data}}" uv run stardew play
 
 # List the saves in your running game
 saves:
@@ -28,7 +27,7 @@ install:
 
 # --- sandbox -----------------------------------------------------------------
 
-# Sandbox: `just sandbox play [--show] [--save FOLDER ...]` (--show: in a window, muted), `just sandbox saves|stop|log`
+# Sandbox: `just sandbox play [--show]` (--show: in a window, muted; settings: stardew.toml), `just sandbox saves|stop|log`
 [positional-arguments]
 sandbox command="play" *args:
     #!/usr/bin/env bash
@@ -39,13 +38,17 @@ sandbox command="play" *args:
       if [ "$a" = --show ]; then export SANDBOX_SHOW=1; else rest+=("$a"); fi
     done
     case "{{command}}" in
-      play)  scripts/sandbox.sh ready; cd agent && STARDEW_SESSION={{sandbox_session}} STARDEW_DATA="{{data}}" uv run stardew play "${rest[@]}" ;;
+      play)  scripts/sandbox.sh ready; cd agent && STARDEW_SESSION={{sandbox_session}} STARDEW_DATA="{{data}}" uv run stardew play ;;
       saves) scripts/sandbox.sh ready; cd agent && STARDEW_SESSION={{sandbox_session}} uv run stardew saves ;;
       start) scripts/sandbox.sh ready ;;
       stop)  scripts/sandbox.sh stop ;;
       log)   scripts/sandbox.sh log "${rest[@]}" ;;
       *)     echo "just sandbox play|saves|start|stop|log" >&2; exit 2 ;;
     esac
+
+# Experiments, side by side, one sandbox each: `just experiment experiments/a.toml experiments/b.toml` (close your game first)
+experiment +settings:
+    scripts/experiment.sh {{settings}}
 
 # --- tests -------------------------------------------------------------------
 

@@ -8,7 +8,7 @@ A setting, not an action: it returns at once and applies to every action after i
 - `fight="near"` (the default): when a monster comes within about 4 tiles and you carry a weapon, the action pauses, the farmer fights it, then the action goes on.
 - `fight="all"`: as near, and between steps (before each action, between `gather` targets) it hunts every monster on the floor.
 - `fight="off"`: never fights; walks keep away from monsters, and it still eats or retreats when hurt.
-- `flee_below`: a fraction of max health. Below it, with monsters close, it eats the food that heals most cheaply; with no food it retreats (up the ladder out of the mines, else a step away) and raises `LowHealth` (`retreating: health is 30/150 and there's no food`) once, until health recovers.
+- `flee_below`: a fraction of max health, from 0 to 0.9 (`ActionFailed` outside that). Below it, with monsters close, it eats the food that heals most cheaply; with no food it retreats (up the ladder out of the mines, else a step away) and raises `LowHealth` (`retreating: health is 30/150 and there's no food`) once, until health recovers.
 - `avoid`: monster names never to fight, like `["Serpent"]` (or one name).
 
 Without a weapon the guard doesn't fight, only eats or retreats. Returns a line like `guard: near, flee below 30% health`.

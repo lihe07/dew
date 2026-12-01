@@ -97,23 +97,17 @@ print("caught", caught)
 ```
 
 ## A gift round on a birthday
-The likes come from memory (looked up once with `web`). The birthday person first, then the rest who haven't been talked to today.
+The likes come from memory (looked up once with `web`). The birthday person first, then everyone else in one `talk`, which plans the route (nearest first, finding each again as they walk) and carries on past anyone it can't reach.
 ```python
-likes = {"Haley": "Daffodil", "Emily": "Amethyst", "Lewis": "Hot Pepper", "Linus": "Wild Horseradish"}
-have = [i.name for i in backpack.items]
-order = [n for n in likes if n == day.birthday] + [n for n in likes if n != day.birthday]
-for name in order:
-    person = people[name]
-    if person.talked_today:
-        continue
-    gift = likes[name] if likes[name] in have else None
-    try:
-        r = person.talk(gift)
-        print(name, "now", r["hearts"], "hearts", "(gift)" if gift else "")
-        if gift:
-            have.remove(gift)
-    except (Closed, Unreachable):
-        print(name, "couldn't be reached today")
+likes = {"Haley": "Sunflower", "Emily": "Amethyst", "Lewis": "Hot Pepper", "Linus": "Wild Horseradish"}
+have = {i.name for i in backpack.items}
+gifts = {n: g for n, g in likes.items() if g in have}
+if day.birthday in gifts and not people[day.birthday].talked_today:
+    print(talk(day.birthday, gift=gifts.pop(day.birthday)))
+todo = [p.name for p in people if p.met and not p.talked_today and p.place]
+if todo:
+    for r in talk(todo, gift={n: g for n, g in gifts.items() if n in todo}):
+        print(r["person"], r.get("failed") or f"{r['hearts']} hearts")
 ```
 
 ## An evening of foraging and shipping
@@ -123,13 +117,13 @@ before = {}
 for i in backpack:
     before[i.name] = before.get(i.name, 0) + i.count
 found = 0
-for place in ["Forest", "Town", "Mountain"]:
+for spot in ["Forest", "Town", "Mountain"]:
     if day.time >= 2000:
         break
     try:
-        go(place)
+        go(spot)
     except Unreachable:
-        print("couldn't get to", place)
+        print("couldn't get to", spot)
         continue
     r = gather(["forage", "dig_spots"])          # dig spots need the hoe
     found += sum(r["got"].values())

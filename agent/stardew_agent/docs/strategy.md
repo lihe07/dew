@@ -38,7 +38,7 @@ Plan one stretch at a time and keep the farmer busy while you think: `docs("scri
 - Remember opening hours you learn (`shop.pierre.hours`).
 
 ## Friendship
-- Talk to people daily when you pass them; it's free. `people` shows who you haven't talked to today (`.talked_today`) and where they are (`.place`).
+- Talk to people daily; it's free. `people` shows who you haven't talked to today (`.talked_today`) and where they are (`.place`): greet everyone nearby in one `talk([...])` (`docs("guides#Greeting everyone")`).
 - Liked gifts (up to two a week each) build friendship fast, and birthday gifts count eight times. Look up likes with `web` once, remember them, and keep a few in the backpack. See `docs("people#Friendship")`.
 - `day.birthday` tells you whose birthday it is.
 

@@ -6,9 +6,9 @@ from conftest import last_text, names, needs_wasm, play, reply, run_call, text
 
 
 @needs_wasm
-def test_a_message_wakes_the_agent_and_the_script_goes_on(make_brain, acts):
+def test_a_message_wakes_the_agent_and_the_script_goes_on(make_agent, acts):
     acts.seconds["Mine.descend"] = 0.5
-    b, ctx, sent = make_brain([reply(run_call("mine.descend()\ngo('Farm')"))])
+    b, ctx, sent = make_agent([reply(run_call("mine.descend()\ngo('Farm')"))])
     acts.checks.append(lambda name: name == "Mine.descend" and asyncio.get_running_loop().call_later(0.1, b.steer, "PLAYER: go fishing instead"))
 
     async def go():
@@ -26,17 +26,17 @@ def test_a_message_wakes_the_agent_and_the_script_goes_on(make_brain, acts):
     assert b.queued() == []  # read
 
 
-def test_a_message_while_thinking_is_read_right_after(make_brain, acts):
-    b, ctx, sent = make_brain([reply(text(), stop="end_turn")])
+def test_a_message_while_thinking_is_read_right_after(make_agent, acts):
+    b, ctx, sent = make_agent([reply(text(), stop="end_turn")])
     steps = asyncio.run(play(b, steer=(0.01, "PLAYER: sleep now")))
     assert not any("restarting" in s.text for s in steps)  # the thought isn't thrown away
     assert "PLAYER: sleep now" in last_text(sent[1])
 
 
 @needs_wasm
-def test_later_waits_for_the_next_wake_up(make_brain, acts):
+def test_later_waits_for_the_next_wake_up(make_agent, acts):
     acts.seconds["Mine.descend"] = 0.3
-    b, ctx, sent = make_brain([reply(run_call("mine.descend()"))])
+    b, ctx, sent = make_agent([reply(run_call("mine.descend()"))])
 
     async def go():
         asyncio.get_running_loop().call_later(0.1, b.tell, "PLAYER: buy seeds later")

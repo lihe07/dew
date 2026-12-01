@@ -24,7 +24,7 @@ class World(Api):
 
     @action
     async def go(self, ctx: Any, target: Any) -> Any:
-        """Walk to a place (its exact game name, like "SeedShop", or a Place), a Person (following them), a tile or area, or the
+        """Walk to a place (its game name, like "SeedShop", case doesn't matter, or a Place), a Person (following them), a tile or area, or the
         nearest of a list of those; it stops beside a tile it can't stand on."""
         g = ctx.game
         if isinstance(target, list) and any(isinstance(t, (str, Place, Person)) for t in target):
@@ -111,15 +111,15 @@ class World(Api):
         return await ctx.game.place(b.item(item), await b.tiles(ctx, where))
 
     @action
-    async def fish(self, ctx: Any, casts: Any = 3, where: Any = None) -> Any:
-        """Cast this many times from the nearest good spot, or toward where (a water tile)."""
-        at = None
-        if where is not None:
-            spots = await b.tiles(ctx, where)
+    async def fish(self, ctx: Any, casts: Any = 3, at: Any = None) -> Any:
+        """Cast this many times from the nearest good spot, or at one water tile."""
+        tile = None
+        if at is not None:
+            spots = await b.tiles(ctx, at)
             if len(spots) != 1:
-                raise TypeError("fish's where is one water tile")
-            at = spots[0]
-        return await work.fish(ctx.game, b.number(casts, "casts", 1, 20), at)
+                raise TypeError("fish's at is one water tile")
+            tile = spots[0]
+        return await work.fish(ctx.game, b.number(casts, "casts", 1, 20), tile)
 
     @action
     async def fight(self, ctx: Any) -> Any:
@@ -157,8 +157,10 @@ class World(Api):
         """How the combat reflex treats monsters during every action from now on in this script."""
         if fight not in combat.MODES:
             raise TypeError(f"guard's fight is one of {', '.join(combat.MODES)}, not {fight!r}")
-        if not (isinstance(flee_below, (int, float)) and not isinstance(flee_below, bool) and 0 <= flee_below <= 0.9):
+        if not (isinstance(flee_below, (int, float)) and not isinstance(flee_below, bool)):
             raise TypeError(f"flee_below is a fraction of max health from 0 to 0.9, not {flee_below!r}")
+        if not 0 <= flee_below <= 0.9:
+            raise ActionError(f"flee_below must be from 0 to 0.9, not {flee_below}")
         names = [avoid] if isinstance(avoid, str) else list(avoid)
         old = ctx.game.guard
         ctx.game.guard = combat.Guard(fight, float(flee_below), frozenset(b.text(n, "avoid") for n in names), tactics=old.tactics)
@@ -200,6 +202,7 @@ class Farmer(Api):
     """You, read live."""
 
     live = True
+    brief = ("energy", "max_energy", "health", "max_health", "money", "place", "tile", "held", "skills")
 
     @field
     async def energy(self, ctx: Any) -> int:
@@ -248,6 +251,7 @@ class Day(Api):
     """Today, read live."""
 
     live = True
+    brief = ("date", "time", "minutes_left", "weather", "tomorrow", "luck", "festival", "birthday")
 
     @field
     async def time(self, ctx: Any) -> int:
@@ -307,17 +311,18 @@ class Day(Api):
         return await ctx.game.read("time.birthday")
 
 
-SKULL = 120  # Skull Cavern floors are mine levels past this
+SKULL = work.SKULL
 
 
 class Mine(Api):
     """The Mines and the Skull Cavern, read live; the lists are what's on this floor, nearest first, as Things."""
 
     live = True
+    brief = ("cave", "level", "deepest", "deepest_skull")
 
     async def _floor(self, ctx: Any, key: str) -> Any:
         found, place = await look.floor(ctx.game), await ctx.game.read("location.name")
-        kinds = {"ladders": "ladder", "shafts": "shaft", "monsters": "monster", "dig_spots": "dig_spot", "chests": "chest", "items": "item"}
+        kinds = {"ladders": "ladder", "shafts": "shaft", "monsters": "monster", "dig_spots": "dig_spot", "chests": "chest", "items": "item"}  # look.floor's keys
         if key == "exit":
             return found["exit"] and Thing.at(place, "exit", "ladder up", found["exit"]["x"], found["exit"]["y"])
         return [Thing.at(place, r.pop("kind", kinds.get(key)), r.pop("what", None) or r.pop("name", None), r.pop("x"), r.pop("y"), **r) for r in found[key]]
@@ -325,14 +330,12 @@ class Mine(Api):
     @field
     async def cave(self, ctx: Any) -> str | None:
         """"mines", "skull", or None outside them"""
-        level = await ctx.game.read("location.mine_level")
-        return None if level is None else "skull" if level > SKULL else "mines"
+        return work.floor(await ctx.game.read("location.mine_level"))["cave"]
 
     @field
     async def level(self, ctx: Any) -> int | None:
         """the floor here (Skull Cavern floors count from 1 too), or None"""
-        level = await ctx.game.read("location.mine_level")
-        return None if level is None else level - SKULL if level > SKULL else level
+        return work.floor(await ctx.game.read("location.mine_level"))["level"]
 
     @field
     async def deepest(self, ctx: Any) -> int:
@@ -367,12 +370,13 @@ class Mine(Api):
         return await self._floor(ctx, "dig_spots")
 
     @field
-    async def chests(self, ctx: Any) -> list[Thing]:
+    async def chest_spots(self, ctx: Any) -> list[Thing]:
+        """where chests stand; here.chests gives them as Chests, to take from"""
         return await self._floor(ctx, "chests")
 
     @field
-    async def items(self, ctx: Any) -> list[Thing]:
-        """dropped on the ground"""
+    async def drops(self, ctx: Any) -> list[Thing]:
+        """items lying on the ground"""
         return await self._floor(ctx, "items")
 
     @field
@@ -382,7 +386,8 @@ class Mine(Api):
 
     @action
     async def descend(self, ctx: Any, to: Any = None) -> Any:
-        """Down a floor by the nearest ladder (or a shaft); from outside, into the Mines by the elevator, to its deepest stop or to (a multiple of 5)."""
+        """Down a floor by the nearest ladder (or a shaft); from outside, into the Mines by the elevator, to its deepest stop or to (a multiple of 5).
+        Returns {"cave", "level"}, as mine.cave and mine.level say them."""
         if to is not None and (await ctx.game.read("location.mine_level") or 0) > SKULL:
             raise ActionError("the elevator is only in the Mines")
         return await work.descend(ctx.game, None if to is None else b.number(to, "to", 5, SKULL))

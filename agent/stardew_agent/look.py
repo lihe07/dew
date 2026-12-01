@@ -10,6 +10,7 @@ from typing import Any
 
 from . import work
 from .display import item_changes
+from .common import unknown
 from .game import ActionError, Game, label
 
 
@@ -189,14 +190,15 @@ async def people(g: Game, name: str | None = None) -> list[str]:
 async def item(g: Game, name: str) -> dict:
     found = await g.read({"$item": name})
     if not found:
-        raise ActionError(f"no item called '{name}'")
+        known = await g.read({"objects": {"from": "game.objectData", "select": ["Value.Name"]}, "big": {"from": "game.bigCraftableData", "select": ["Value.Name"]}})
+        raise ActionError(unknown("no item is called", name, {r["Value.Name"]: r["Value.Name"] for rows in known.values() for r in rows or []}))
     crop = found.pop("crop", None)
     out = {k: found.get(k) for k in ("name", "id", "description", "category_name", "energy")}
-    out["you_sell_for"] = found.get("price")
+    out["price"] = found.get("price")
     if crop:
         produce = await g.read({"$item": f"(O){crop['HarvestItemId']}"}) or {}
         out["crop"] = {"seasons": " ".join(crop["Seasons"]), "days": sum(crop["DaysInPhase"]), "regrows": f"every {crop['RegrowDays']} days" if crop["RegrowDays"] > 0 else "no, one harvest per seed",
-                       "gives": produce.get("name"), "sells_for": produce.get("price")}
+                       "gives": produce.get("name"), "price": produce.get("price")}
     return out
 
 
@@ -214,7 +216,7 @@ async def tile(g: Game, at: list[int]) -> dict:
 
 SYMBOLS = {"@": "you", ".": "walkable", "#": "blocked", "~": "water", "T": "tree", "t": "sapling", "o": "stone", "w": "weeds", "/": "twig", '"': "grass", "S": "stump/log/boulder", "h": "tilled", "c": "crop, dry",
            "v": "crop, watered", "R": "crop ready", "x": "dead crop", "f": "forage", "O": "object/machine", "$": "chest", "N": "person", "M": "monster", "A": "animal", "D": "door", ">": "exit", "!": "interactable",
-           "F": "furniture", "L": "ladder", "B": "bush", "%": "building", "*": "artifact spot"}
+           "F": "furniture", "L": "ladder", "B": "bush", "%": "building", "*": "artifact spot", "i": "item on the ground"}
 
 
 async def tile_map(g: Game, radius: int = 14, center: list[int] | None = None) -> dict:
@@ -232,6 +234,7 @@ async def tile_map(g: Game, radius: int = 14, center: list[int] | None = None) -
         "exits": {"from": "location.exits", "where": f"x >= {rect[0] - 1} and x <= {rect[0] + rect[2]} and y >= {rect[1] - 1} and y <= {rect[1] + rect[3]}"}, "actions": {"from": "location.actions", "where": near},
         "ladders": "location.ladders", "npcs": {"from": "location.npcs", "where": near, "select": ["x", "y", "name"]}, "monsters": {"from": "location.monsters", "where": near, "select": ["x", "y", "name", "hp"]},
         "animals": {"from": "location.animal_rows", "where": near, "select": ["x", "y", "name", "kind", "petted"]},
+        "drops": {"from": "location.debris", "where": "itemId != null and itemId != ''", "select": ["itemId", "Chunks[0].position"]},
     })
     cells = [["~" if w == "1" and p == "#" else "D" if p == "d" else p for p, w in zip(a, b)] for a, b in zip(r["grid"]["pass"], r["grid"]["water"])]
     notable: list[str] = []
@@ -270,6 +273,11 @@ async def tile_map(g: Game, radius: int = 14, center: list[int] | None = None) -
         symbol = {"weeds": "w", "twig": "/", "stone": "o", "artifact_spot": "*", "chest": "$", "gift": "$", "forage": "f"}.get(o["kind"], "O")
         extra = f" READY: {o['holds']}" if o["ready"] else f" making {o['holds']}" if o["holds"] else ""
         put(o["x"], o["y"], symbol, None if symbol in "w/o*" else f"{o['name']}{extra} ({o['x']},{o['y']})")
+    drops = [(int(p[0] // 64), int(p[1] // 64), d["itemId"]) for d in r["drops"] if (p := d["Chunks[0].position"])]
+    drops = [(x, y, i) for x, y, i in drops if 0 <= x - rect[0] < rect[2] and 0 <= y - rect[1] < rect[3]]
+    names = await g.read({i: {"$item": i} for _, _, i in drops}) if drops else {}
+    for x, y, i in drops:
+        put(x, y, "i", f"{(names.get(i) or {}).get('name') or i} on the ground ({x},{y})")
     for e in r["exits"]:
         put(e["x"], e["y"], "D" if e["door"] else ">", f"to {e['to']} ({e['x']},{e['y']})" if not any(n.startswith(f"to {e['to']} ") for n in notable) else None)
     for ladder in r["ladders"]:

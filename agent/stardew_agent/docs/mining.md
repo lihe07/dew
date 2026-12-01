@@ -11,7 +11,7 @@ The mines from a few pieces: mine.descend (ladders, shafts, the elevator), mine 
 | `mine.ladders`, `mine.shafts` | ladders down, and shafts (holes down several floors) |
 | `mine.rocks` | breakable rocks: `.kind` is `"stone"`, `"ore"` or `"gems"`, `.name` like `"copper"` |
 | `mine.monsters` | monsters: `.name` like `"Green Slime"`, `.hp` |
-| `mine.dig_spots`, `mine.chests`, `mine.items` | artifact spots, chests, items dropped on the ground |
+| `mine.dig_spots`, `mine.chest_spots`, `mine.drops` | artifact spots, where chests stand (`here.chests` gives them as Chests, to take from: `docs("items/chests")`), items dropped on the ground |
 | `mine.exit` | the ladder up (a Thing), or None |
 
 The lists are Things, nearest first, with `.kind`, `.name`, `.x`, `.y`, `.tile`, and `.dist`: how many tiles away (steps across and down, not the walk). Pass them to `gather` or `go`. Outside the mines the lists are empty. Each field is read from the game when used, so keep a list in a variable when you use it twice.
@@ -28,7 +28,7 @@ Goes down. From outside the mines it walks to the Mine entrance and goes in: by 
 
 The mines open on Spring 5 of the first year: before that a landslide blocks the path from the Mountain, and `mine.descend()` or `go("Mine")` raise `Closed`.
 
-Returns `{"level": n}`, the floor you're on now.
+Returns `{"cave": "mines", "level": n}`, where you are now, as `mine.cave` and `mine.level` say it (Skull Cavern floors count from 1).
 
 Raises:
 - `ActionFailed`: `no ladder or shaft in sight; break rocks to find one` (gather rocks first, below), `the elevator stops every 5 floors you've reached (...)`, `can't find the way into the mines`, `the elevator is only in the Mines` (`to` in the Skull Cavern).
@@ -76,7 +76,7 @@ More trips are in `docs("examples")`.
 
 ## Floors and the elevator
 - The elevator stops every 5 floors you've reached: `mine.descend(to=40)`. `mine.level` is the floor you're on, `mine.deepest` the deepest reached.
-- Deeper floors have richer ore and tougher monsters: floors 1 to 39 give copper, 40 to 79 (icy) iron, 80 to 119 (lava) gold.
+- Deeper floors have richer ore and tougher monsters: floors 1 to 39 give copper, 41 to 79 (icy) iron, 81 to 119 (lava) gold (`docs("guides/outdoors#Mine floors")`).
 - A staircase item (`backpack["Staircase"].use()`) takes you straight down a floor (`docs("items#Item.use")`).
 
 ## Getting out

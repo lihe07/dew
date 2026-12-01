@@ -23,10 +23,10 @@ class People:
             except Interrupted:
                 raise
             except ActionError as ex:
-                done.append({"person": name, "failed": str(ex)})
+                done.append({"person": name, "hearts": None, "points": None, "failed": str(ex)})
 
         visit = await self.visit(targets, act)
-        return done + [{"person": name, "failed": why} for name, why in visit.skipped.items()]
+        return done + [{"person": name, "hearts": None, "points": None, "failed": why} for name, why in visit.skipped.items()]
 
     async def talk(self, name: str, gift: str | None = None) -> dict:
         item = await self.find_item(gift) if gift else None

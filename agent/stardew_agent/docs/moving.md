@@ -22,7 +22,7 @@ Raises:
 - `Closed` when a door on the way is locked (`the way to SeedShop is closed: ...`, with what the game said), or the only routes go through doors locked now.
 - `ActionFailed` for a name that isn't a place, with a "did you mean" list of the nearest game names.
 - `Unreachable` for a place with no walking route (`no walking route from Farm to Desert; ... whether it needs a menu like the mine elevator or bus`), for someone who keeps walking away (`couldn't catch up with Haley`), or someone who kept standing in the way.
-- `ActionFailed` for a tile with no path to it: `can't reach ... no walkable path`, or `debris is in the way, clear [[x, y], ...] first`. (Clear it with `gather`: `docs("farming/clearing")`.)
+- `Unreachable` for a tile with no path to it: `can't reach ... no walkable path`, or `can't reach ...: debris is in the way, clear [[x, y], ...] first`. (Clear it with `gather`: `docs("farming/clearing")`.)
 - `ActionFailed` for tiles in another place than the one you're in, given as an Area or a list: `those tiles are in Town, and you're in Farm: go there first`.
 - `TypeError` for a tile that isn't two whole numbers.
 
@@ -37,11 +37,11 @@ go(Area(60, 15, 64, 18))         # the nearest tile of an area
 ## Tiles and areas
 Every location has its own grid of tiles. x grows to the right, y grows *downward*, and `(0, 0)` is the top-left corner of the location's map. One tile is one step.
 
-- `Tile(x, y, place=None)`: one tile. `place` None means the current location; wherever a Tile goes, a plain `(x, y)` does too. A tile is only meaningful in its location: `(45, 70)` in Town is not `(45, 70)` on the Farm, so give the place, `Tile(45, 70, "Town")`, when you aren't there.
+- `Tile(x, y, place=None)`: one tile. `place` None means the current location; wherever a Tile goes, a plain `(x, y)` does too, and a Tile equals its `(x, y)`: `farmer.tile == (64, 15)`, `(64, 15) in {farmer.tile}`. Two Tiles are equal when x and y match and so do their places (a place of None matches any). A tile is only meaningful in its location: `(45, 70)` in Town is not `(45, 70)` on the Farm, so give the place, `Tile(45, 70, "Town")`, when you aren't there.
 - `Area(x1, y1, x2, y2, place=None)`: every tile between two corners, both included, in any order: `Area(60, 15, 64, 18)` is 5 x 4 = 20 tiles. `tile in area` tests a tile; iterating it, or `.tiles`, gives its Tiles; `.center` is its middle. At most 2,500 tiles (`that area is too large`).
 - `where` (the tiles an action works on, as in `water(where)`, `till(where)`, `screen.interact(where)`): a Tile or `(x, y)`, an Area, or a list of those or of things with a `.tile` (a Thing, a Chest, a Person). A raw `[x1, y1, x2, y2]` list is not an area: use `Area(...)`.
 
-Tiles in another place than here raise `ActionFailed` (`those tiles are in X, and you're in Y: go there first`), except as a `go` target. Your own tile is `farmer.tile` (and in the status line, `Farm (64,15)`); the map in each wake-up is drawn around you (`@`) with its coordinates; `here.info(where)` says what's on a tile (`docs("facts#Here.info")`).
+Tiles in another place than here raise `ActionFailed` (`those tiles are in X, and you're in Y: go there first`), except as a `go` target. Your own tile is `farmer.tile` (and in the status line, `Farm (64,15)`); the map in each wake-up is drawn around you (`@`) with its coordinates; `here.info(tile)` says what's on a tile (`docs("facts#Here.info")`).
 
 ## Place names
 Places are named only by their exact game location name (case doesn't matter): there's no guessing. An unknown name raises `ActionFailed` with a "did you mean" list of the nearest names. `places` lists every location (`for p in places: print(p.name, p.title)`), and `here.exits` the ways out of this one, each named where it leads.

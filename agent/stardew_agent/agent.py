@@ -12,6 +12,7 @@ from typing import Any
 import anthropic
 
 from .decide import GATEWAY
+from .dataset import Dataset
 from .web import Research
 from .driver import BridgeError
 from . import docs, look
@@ -49,8 +50,8 @@ TOOLS = [REMEMBER, FORGET, RUN, DROP, QUERY, SCREENSHOT, WEB, DOCS, SEARCH_DOCS,
 MAP_RADIUS = 10  # tiles each way in the map at every wake-up
 
 
-class OutOfBudget(Exception):
-    """A limit was reached."""
+class ModelFailed(Exception):
+    """The model can't go on: the gateway rejected the request, or the model kept returning nothing."""
 
 
 
@@ -72,10 +73,9 @@ TRIM_AT = 20_000  # characters of stale context (about 5k tokens) worth one cach
 DOCS_KEPT = 4  # turns a doc result stays whole
 
 
-class Brain:
+class Agent:
     def __init__(self, ctx: Context, *, api_key: str, model: str, system: str):
         self.ctx, self.model, self.system = ctx, model, system
-        self.max_turns: int | None = None  # no cap, except briefly at night (Director.think)
         self.usage = Usage()
         self.messages: list[dict] = []
         self.inbox: list[str] = []
@@ -86,9 +86,10 @@ class Brain:
         self.is_claude = "claude" in model
         self._steps: asyncio.Queue[Step] = asyncio.Queue()
         self._wake = asyncio.Event()  # the runner needs the agent
-        self._poke = asyncio.Event()  # the player steered, or the director ended the turn
+        self._stop = asyncio.Event()  # the director ended the turn
         self.runner = Runner(ctx, self._steps.put_nowait, self._wake.set)
         self.research: Research | None = None  # set by whoever has the TinyFish key
+        self.dataset: Dataset | None = None  # where the agent's calls are logged, if anywhere
         self.custom_id: str | None = None  # Respan's custom ID for the agent's requests: <save folder>-<day>, set each morning
 
     def reset(self) -> None:
@@ -112,13 +113,14 @@ class Brain:
         return sorted([(t, "you", text) for t, text in self._sent] + [(t, "printed", text) for t, text in self.runner.printed])
 
     def interrupt(self, reason: str) -> None:
-        """End the turn now, stopping the script."""
+        """End the turn now, stopping the script (the director: the day ended)."""
         self.stop_reason = reason
-        self._poke.set()
+        self._stop.set()
 
     async def think(self, prompt: str) -> AsyncIterator[Step]:
-        """Plan while the runner plays the script, until the day ends, the director stops it, or the model rests with nothing left to run."""
+        """Plan while the runner plays the scripts, until sleep() ends the day or the director stops the turn."""
         self.stop_reason = None
+        self._stop.clear()
         self.runner.start()
         play = self._play(prompt)
         try:
@@ -135,131 +137,109 @@ class Brain:
         self._wake.clear()
         self._append("user", [{"type": "text", "text": prompt}, *self._news(full=False)])
         while True:
-            if self.ctx.game is not None and getattr(self.ctx.game.d, "human", False):
+            if getattr(self.ctx.game.d, "human", False):
                 yield Step("agent", "paused")
-                await self._wait_for_player(r)
+                await self._wait_for_player()
                 yield Step("agent", "resumed")
-                continue
-            self._check_limits()
-            if self._poke.is_set():
-                if not await self._poked():
-                    return
-                yield Step("info", "stopped the script for your message")
-                self._append("user", await self._observe())
             yield Step("agent", "thinking")
             request = asyncio.ensure_future(self._send())
             async for s in self._during(request):
                 yield s
-            if not request.done():
+            if self._stop.is_set():
                 request.cancel()
-                await asyncio.wait({request})
-                if not await self._poked():
-                    return
-                yield Step("info", "restarting the agent's thinking with your message")
-                self._append("user", await self._observe())
-                continue
+                return
             response = request.result()
             yield Step("agent", "done")
-            calls = [b for b in response.content if b.type == "tool_use"]
-            for block in response.content:
-                if block.type == "thinking" and block.thinking.strip():
-                    yield Step("think", block.thinking.strip())
-                elif block.type == "text" and block.text.strip():
-                    yield Step("say", block.text.strip())
+            for b in response.content:
+                if b.type == "thinking" and b.thinking.strip():
+                    yield Step("think", b.thinking.strip())
+                elif b.type == "text" and b.text.strip():
+                    yield Step("say", b.text.strip())
             self._append("assistant", self._keep(response))
             if response.stop_reason == "refusal":
-                yield Step("say", "(the model declined to continue)")
-                return
-            if not calls and response.stop_reason == "max_tokens":
-                self._append("user", [{"type": "text", "text": "You ran out of room. Think less, and act with one tool call."}])
-                continue
-
-            results: list[dict] = []
-            acted = False
+                raise ModelFailed("the model declined to continue")
+            calls = [b for b in response.content if b.type == "tool_use"]
+            results, waiting = [], False
             for call in calls:
                 args = call.input if isinstance(call.input, dict) else {}
-                if self.ctx.finished:
-                    outcome = Outcome("not run: the day is over", ok=False)
-                elif self.ctx.only_tools is not None and call.name not in self.ctx.only_tools:
-                    outcome = Outcome(f"only {', '.join(sorted(self.ctx.only_tools))} can be used now", ok=False)
-                elif call.name in ("remember", "forget"):  # memory changes at once, even while a script runs
-                    outcome = self._memory(call.name, args)
-                    text, data = Memory.note(call.name, args, outcome.ok, outcome.text)
-                    yield Step("notes", text, outcome.ok, data)
-                elif call.name == "query":
-                    source = args.get("script")
-                    if not isinstance(source, str) or not source.strip():
-                        outcome = Outcome("query takes a script", ok=False)
-                    else:
-                        try:
-                            outcome = Outcome(await r.query(source))
-                        except Rejected as ex:
-                            outcome = Outcome(f"query rejected: {ex}", ok=False)
-                    yield Step("query", outcome.text, outcome.ok, {"script": source})
-                elif call.name in ("docs", "search_docs"):  # answered at once, from files
-                    value = args.get("topic" if call.name == "docs" else "pattern")
-                    outcome = Outcome(docs.read(value) if call.name == "docs" else docs.grep(value)) if isinstance(value, str) and value.strip() else Outcome(f"{call.name} takes {'a topic' if call.name == 'docs' else 'a pattern'}", ok=False)
-                    yield Step("docs", f"{call.name} {value}", outcome.ok)
-                elif call.name == "web":
+                if call.name == "web":
                     yield Step("agent", "researching", data={"question": str(args.get("question", ""))})
-                    outcome = await self._web(args)
-                    yield Step("agent", "done")
-                    yield Step("web", outcome.text, outcome.ok, {"question": str(args.get("question", ""))})
-                elif call.name == "screenshot":
-                    content = await self._screenshot(args)
-                    yield Step("info", "the agent took a screenshot" if content[0]["type"] == "image" else content[0]["text"])
-                    results.append({"type": "tool_result", "tool_use_id": call.id, "content": content})
-                    continue
-                elif call.name in ("run", "drop", "wait"):
-                    outcome = await self._control(call.name, args)
-                    acted |= call.name == "wait" and outcome.ok  # only wait ends the turn: run and drop return at once, and thinking goes on
-                    starts_now = call.name == "run" and outcome.ok and outcome.text.startswith(("started", "stopped the previous", "slot 1 now"))
-                    yield Step("plan", outcome.text, outcome.ok, {"script": args.get("script"), "goal": args.get("goal"), "queued": not starts_now} if call.name == "run" else {})
-                else:
-                    outcome = Outcome(f"{call.name} isn't a tool: act and look by running a script which calls the SDK", ok=False)
-                results.append({"type": "tool_result", "tool_use_id": call.id, "content": [{"type": "text", "text": outcome.text}], "is_error": not outcome.ok})
-            if results:
-                self._append("user", results)
-            if self.ctx.finished or r.error:
-                break
-            if not calls:  # only wait ends a turn
-                self._append("user", [{"type": "text", "text": "Your turn goes on until you call wait(): act with a tool, or wait() once a script is running."}])
-                self._append("user", await self._observe())
-                continue
-            if acted:
+                content, ok, step = await self._tool(call.name, args)
+                if step:
+                    yield step
+                waiting |= call.name == "wait" and ok  # only wait ends the turn: run and drop return at once
+                results.append({"type": "tool_result", "tool_use_id": call.id, "content": content, "is_error": not ok})
+            if not calls:
+                nudge = "You ran out of room. Think less, and act with one tool call." if response.stop_reason == "max_tokens" else \
+                    "Your turn goes on until you call wait(): act with a tool, or wait() once a script is running."
+                results = [{"type": "text", "text": nudge}]
+            self._append("user", results)
+            if waiting and not (self.ctx.finished or r.error):
                 yield Step("agent", "waiting")
                 wake = asyncio.ensure_future(self._wake.wait())
                 async for s in self._during(wake):
                     yield s
                 wake.cancel()
-                if self._poke.is_set():
-                    continue
-                if self.ctx.finished or r.error:
-                    break
+                if self._stop.is_set():
+                    return
+            if self.ctx.finished or r.error:
+                break
             self._append("user", await self._observe())
             self._shrink()
         if r.error:
             raise r.error
 
+    async def _tool(self, name: str, args: dict) -> tuple[list[dict], bool, Step | None]:
+        """Run one tool call: what goes back to the model, whether it worked, and the step to show."""
+        if self.ctx.finished:
+            outcome, step = Outcome("not run: the day is over", ok=False), None
+        elif name in ("remember", "forget"):  # memory changes at once, even while a script runs
+            outcome = self.ctx.memory.use(name, args)
+            text, data = Memory.note(name, args, outcome)
+            step = Step("notes", text, outcome.ok, data)
+        elif name == "query":
+            source = args.get("script")
+            try:
+                outcome = Outcome(await self.runner.query(source)) if isinstance(source, str) and source.strip() else Outcome("query takes a script", ok=False)
+            except Rejected as ex:
+                outcome = Outcome(f"query rejected: {ex}", ok=False)
+            step = Step("query", outcome.text, outcome.ok, {"script": source})
+        elif name in ("docs", "search_docs"):  # answered at once, from files
+            outcome = docs.tool(name, args)
+            step = Step("docs", f"{name} {args.get('topic') or args.get('pattern')}", outcome.ok)
+        elif name == "web":
+            outcome = await self._web(args)
+            step = Step("web", outcome.text, outcome.ok, {"question": str(args.get("question", ""))})
+        elif name == "screenshot":
+            content = await self._screenshot(args)
+            return content, True, Step("info", "the agent took a screenshot" if content[0]["type"] == "image" else content[0]["text"])
+        elif name in ("run", "drop", "wait"):
+            outcome = await self._control(name, args)
+            starts_now = name == "run" and outcome.ok and outcome.text.startswith(("started", "stopped the previous", "slot 1 now"))
+            step = Step("plan", outcome.text, outcome.ok, {"script": args.get("script"), "goal": args.get("goal"), "queued": not starts_now} if name == "run" else {})
+        else:
+            outcome, step = Outcome(f"{name} isn't a tool: act and look by running a script which calls the SDK", ok=False), None
+        return [{"type": "text", "text": outcome.text}], outcome.ok, step
+
     async def _during(self, work: asyncio.Future) -> AsyncIterator[Step]:
-        """Pass on the runner's steps until work is done or the turn is poked."""
-        poke = asyncio.ensure_future(self._poke.wait())
+        """Pass on the runner's steps until work is done or the turn is stopped."""
+        stop = asyncio.ensure_future(self._stop.wait())
         try:
-            while not work.done() and not self._poke.is_set():
+            while not work.done() and not self._stop.is_set():
                 step = asyncio.ensure_future(self._steps.get())
-                await asyncio.wait({work, poke, step}, return_when=asyncio.FIRST_COMPLETED)
+                await asyncio.wait({work, stop, step}, return_when=asyncio.FIRST_COMPLETED)
                 if step.done():
                     yield step.result()
                 else:
                     step.cancel()
         finally:
-            poke.cancel()
+            stop.cancel()
         while not self._steps.empty():
             yield self._steps.get_nowait()
 
-    async def _wait_for_player(self, r: Runner) -> None:
+    async def _wait_for_player(self) -> None:
         """The player took control (F8): stop the script, make no model calls, and wait until it's given back."""
-        await r.interrupt("the player took control")
+        await self.runner.interrupt("the player took control")
         g = self.ctx.game
         while g.d.human:
             await asyncio.sleep(0.5)
@@ -269,14 +249,6 @@ class Brain:
                 pass
         self._wake.clear()
         self._append("user", [{"type": "text", "text": "PLAYER: I took control for a while and gave it back. Check what changed (time, place, energy, items) before going on."}])
-
-    async def _poked(self) -> bool:
-        """Handle a poke. Returns whether to go on: a player's message stops the script and goes on, a stop ends the turn."""
-        self._poke.clear()
-        if self.stop_reason:
-            return False
-        await self.runner.interrupt("the PLAYER interrupted")
-        return True
 
     async def _control(self, name: str, args: dict) -> Outcome:
         """Handle run, drop, and wait."""
@@ -295,10 +267,6 @@ class Brain:
         except Rejected as ex:
             return Outcome(f"run rejected, nothing changed: {ex}", ok=False)
         return Outcome(f"{done}\n{self.runner.describe()}")
-
-    def _memory(self, name: str, args: dict) -> Outcome:
-        ok, text = self.ctx.memory.use(name, args)
-        return Outcome(text, ok)
 
     def _news(self, full: bool = True) -> list[dict]:
         """Messages (the player's first), what the script did and logged, and why the agent was woken."""
@@ -386,10 +354,6 @@ class Brain:
                 kept.append({"type": "tool_use", "id": b.id, "name": b.name, "input": b.input if isinstance(b.input, dict) else {}})
         return kept or [{"type": "text", "text": "(thinking)"}]
 
-    def _check_limits(self) -> None:
-        if self.max_turns is not None and self.usage.turns >= self.max_turns:
-            raise OutOfBudget(f"{self.usage.turns} turns")
-
     def _count(self, response: Any, seconds: float) -> None:
         self.usage.turns += 1
         self.usage.input += response.usage.input_tokens or 0
@@ -400,22 +364,26 @@ class Brain:
     async def _send(self) -> Any:
         started = time.monotonic()
         for attempt in range(4):
+            request = dict(
+                model=self.model, max_tokens=6000, tools=TOOLS, messages=self.messages,
+                system=[{"type": "text", "text": self.system, "cache_control": {"type": "ephemeral"}}],
+                **({"metadata": {"respan_params": {"custom_identifier": self.custom_id}}} if self.custom_id else {}),
+                **({"thinking": {"type": "disabled"}} if self.effort == "off" else {"extra_body": {"output_config": {"effort": self.effort}}}),
+            )
+            sent = time.time()
             try:
-                response = await self.client.messages.create(
-                    model=self.model, max_tokens=6000, tools=TOOLS, messages=self.messages,
-                    system=[{"type": "text", "text": self.system, "cache_control": {"type": "ephemeral"}}],
-                    **({"metadata": {"respan_params": {"custom_identifier": self.custom_id}}} if self.custom_id else {}),
-                    **({"thinking": {"type": "disabled"}} if self.effort == "off" else {"extra_body": {"output_config": {"effort": self.effort}}}),
-                )
+                response = await self.client.messages.create(**request)
             except anthropic.RateLimitError:
                 await asyncio.sleep(5 * 2**attempt)
                 continue
             except anthropic.BadRequestError as ex:
-                raise OutOfBudget(f"the gateway rejected the request: {ex.message[:300]}") from None
+                raise ModelFailed(f"the gateway rejected the request: {ex.message[:300]}") from None
             self._count(response, time.monotonic() - started)
+            if self.dataset:
+                self.dataset.call(self.custom_id or "unknown", request, response, sent, time.time())
             if response.content:
                 return response
-        raise OutOfBudget("the model kept returning nothing")
+        raise ModelFailed("the model kept returning nothing")
 
     def _trim(self) -> None:
         """Cut what has gone stale, all at once when there's enough of it: every observation but the latest down to its status

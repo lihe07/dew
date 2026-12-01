@@ -115,8 +115,33 @@ def short(f: dict) -> str:
     return f"{name}{count}" + (f" at {at}" if name and at else at)
 
 
+REPR_MAX = 300  # characters of an object's printed form
+SHOWN = 12  # members of a list or collection named in a printed form
+
+
+def empty(value: Any, zero: bool = True) -> bool:
+    """Left out of a printed form: nothing to say. A record's 0 rarely says anything (quality 0, energy 0 for wood), so zero
+    leaves it out too; a live object's 0 does (energy 0, no free slots)."""
+    return value is None or value == "" or value == [] or value == {} or (zero and type(value) is int and value == 0)
+
+
+def show(value: Any) -> str:
+    """A field's value in a printed form: records inside it in a few words, long text and lists cut short."""
+    if isinstance(value, Record):
+        return repr(value) if type(value).__name__ in ("Tile", "Area") else short(value._f) or repr(value)
+    if isinstance(value, list):
+        return "[" + ", ".join(show(v) for v in value[:SHOWN]) + (f", … {len(value)} in all" if len(value) > SHOWN else "") + "]"
+    text = repr(value)
+    return text if len(text) <= 80 else text[:78] + "…" + text[-1]
+
+
+def cut(text: str) -> str:
+    return text if len(text) <= REPR_MAX else text[:REPR_MAX - 2] + "…" + text[-1]
+
+
 class Record:
-    """A snapshot of something in the game, read-only; its methods act on it through its reference."""
+    """A snapshot of something in the game, read-only; its methods act on it through its reference. It prints as its type and
+    every field it has (the ones with nothing to say left out), so printing one shows what you can read from it."""
 
     __slots__ = ("_ref", "_f")
     _spec: dict = {}
@@ -135,7 +160,13 @@ class Record:
         raise AttributeError(f"{type(self).__name__} is read-only")
 
     def __repr__(self) -> str:
-        return f"{type(self).__name__}({short(self._f)})"
+        f = self._f
+        parts = [f"{k}={'unlimited' if k == 'count' and v == UNLIMITED else show(v)}" for k, v in f.items()
+                 if not empty(v) and not (k == "tile" and "x" in f)]  # the tile says x and y again
+        return cut(f"{type(self).__name__}({', '.join(parts)})")
+
+    def __dir__(self) -> list[str]:
+        return sorted({*self._f, *self._spec.get("live_fields", {}), *self._spec.get("methods", {})})
 
     def _key(self) -> str:
         return json.dumps(self._ref or self._f, sort_keys=True, default=str)
@@ -151,14 +182,38 @@ class Record:
 
 
 class Live:
-    """One of the script's globals, read from the game each time."""
+    """One of the script's globals, read from the game each time. It prints as what it holds now: its main fields, and for a
+    collection its size and members."""
 
     __slots__ = ()
     _spec: dict = {}
     _var = ""
 
     def __repr__(self) -> str:
-        return f"<{self._var}>"
+        c, parts = self._spec, []
+        for k in c.get("brief", []):
+            try:
+                value = getattr(self, k)
+            except Exception:  # between locations, say: leave it out
+                continue
+            if not empty(value, zero=False):
+                parts.append(f"{k}={show(value)}")
+        if c.get("each"):
+            try:
+                members = list(self)
+            except Exception:
+                members = None
+            if members is not None:
+                names = [short(m._f) if isinstance(m, Record) else str(m) for m in members[:SHOWN]]
+                parts.append(f"{len(members)}: " + ", ".join(names) + (", …" if len(members) > SHOWN else ""))
+        if c.get("get") and not c.get("each"):
+            parts.append(f'look one up with {self._var}["..."]')
+        if not parts:
+            parts.append("calls: " + ", ".join(f"{m}()" for m in c.get("methods", {})))
+        return cut(f"{self._var}({', '.join(parts)})")
+
+    def __dir__(self) -> list[str]:
+        return sorted({*self._spec.get("live_fields", {}), *self._spec.get("methods", {})})
 
 
 def encode(o: Any) -> Any:
@@ -218,6 +273,17 @@ def namespace(channel: Channel, api: dict) -> dict[str, Any]:
 
         def __iter__(self) -> Any:
             return iter((self.x, self.y))
+
+        def __eq__(self, other: Any) -> bool:
+            """Equal to the same tile, or to its (x, y); a place of None (here) matches any place."""
+            if isinstance(other, (tuple, list)) and len(other) == 2:
+                return (self.x, self.y) == tuple(other)
+            if isinstance(other, Tile):
+                return (self.x, self.y) == (other.x, other.y) and (self.place == other.place or None in (self.place, other.place))
+            return NotImplemented
+
+        def __hash__(self) -> int:
+            return hash((self.x, self.y))  # as its (x, y) does, so a Tile finds its tuple in a set or dict
 
         def __repr__(self) -> str:
             return f"Tile({self.x}, {self.y}" + (f", {self.place!r})" if self.place else ")")

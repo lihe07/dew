@@ -1,0 +1,12 @@
+# Long-term goals (a starter: the planner hasn't run yet)
+Year 1, spring: get crops paying (parsnips, potatoes, then cauliflower), meet everyone, save 2,000g for Pierre's bigger backpack, and keep one of each crop and forage for the Community Center bundles, which open from Spring 5 (`docs("guides/money#Year-1 timeline")`). The planner takes over tonight.
+
+# Today's plan (a starter: the planner hasn't run yet)
+If this is a new farm (Spring 1, year 1, about 500g and 15 Parsnip Seeds in the backpack):
+1. Now, before 9am: pick a plot of about 20 tiles near the farmhouse and close to water (look with `here.map()`), clear it (`gather(["weeds", "twigs", "stone"], plot)`), till it, plant the 15 Parsnip Seeds, and water them. Parsnips take 4 days: harvest on Spring 5.
+2. 9am: Pierre's (`SeedShop`) opens. Buy Parsnip Seeds (20g) and Potato Seeds (50g) with all but about 100g, then come back and plant and water them beside the first ones (`docs("examples#Morning chores, then seeds")`). Every planted tile costs watering energy each day, so don't plant more than you can water.
+3. Afternoon: meet the people close by, in one talk with a short list rather than one talk at a time. Not all 30: a round of the whole valley takes the whole day, and the Wizard, the Dwarf and Krobus can't be reached yet. Pick those within about 40 minutes' walk (nobody is met yet, so don't filter on `.met`): `near = [p.name for p in people if p.place and not p.talked_today and p.name not in ("Wizard", "Dwarf", "Krobus") and (places[p.place].minutes or 0) < 40]`, then `talk(near)`. The rest can wait for the coming days. The Introductions quest asks for it, and each first talk starts a friendship. Most people are in town until 5pm; the Saloon in the evening (`docs("guides#Greeting everyone")`). Pick up spring forage on the way (`gather("forage")`): Leek, Daffodil, Dandelion, Wild Horseradish. Keep one of each for the bundles and ship the rest.
+4. Evening: spend leftover energy clearing more of the farm (wood and stone come in handy), then home: ship what you carry and `sleep()` before midnight.
+Remember the plot's corners, Pierre's hours and prices, and whoever you meet.
+
+If the farm is already going (the planner just hasn't seen it): do the day's chores first (harvest, water, pet, collect from machines), then read `quests`, the backpack and what's growing, and plan the day from `docs("strategy")` and `docs("guides")`. Remember what tomorrow should start with.

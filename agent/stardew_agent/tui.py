@@ -2,7 +2,7 @@
 (the running script, its current line marked), the Day (the planner's plan for it, its diary, and the plan for tomorrow), the
 Farmer (time, place, energy, health, gold), what the agent is doing now, and an input box to steer it. One tab per day.
 
-Keys: Tab focuses the Timeline or the Script; ↑/↓, PgUp/PgDn, Home/End or the mouse wheel scroll it (End follows the newest again);
+Keys: Tab focuses the Timeline, the Script or the Day; ↑/↓, PgUp/PgDn, Home/End or the mouse wheel scroll it (End follows the newest again);
 ←/→ switch days, Shift+←/→ a week, Ctrl+←/→ the first day and today; type and Enter to queue a message for the agent; q quits
 when the agent is done.
 """
@@ -33,7 +33,6 @@ from rich.syntax import Syntax
 from rich.text import Text
 
 from .display import action_lines, clock, notes_text
-from .planner import TODAY
 
 KEEP = 2000  # lines of actions kept per day
 INDENT = " " * 6  # under the time column: "07:10 "
@@ -62,6 +61,8 @@ class TUI:
         self.viewing: int | None = None  # None follows the live day
         self.scroll = 0  # Timeline rows scrolled back from the newest; 0 follows it
         self.plan_top: int | None = None  # the Plan's first line shown; None follows the running line
+        self.day_top = 0  # the Day's rows scrolled down from its start
+        self._body_rows = 0  # the height of the panes, as last drawn (to tell which pane the wheel is over)
         self.focus = "timeline"
         self.typed = ""
         self.notice = ""
@@ -114,8 +115,8 @@ class TUI:
             self.scroll = 0
         elif kind == "report":
             day.report = text
-            if TODAY in text:
-                day.plan = re.split(r"\n# ", text.split(TODAY, 1)[1].strip(), maxsplit=1)[0].strip()
+            if found := re.search(r"^# Today's plan.*\n", text, re.M):  # the planner's, or the starter before its first night
+                day.plan = re.split(r"\n# ", text[found.end():].strip(), maxsplit=1)[0].strip()
         elif kind == "status":
             day.status.update(data.get("status") or {})
         elif kind == "agent":
@@ -268,6 +269,7 @@ class TUI:
         root = Layout()
         queue = self._queue() if live else None
         shown = min(len(self.queued()), 5) + (1 if len(self.queued()) > 5 else 0)
+        self._body_rows = self.console.size.height - 6 - (shown + 2 if queue is not None else 0)
         root.split_column(Layout(self._header(index), size=1), Layout(name="body"), Layout(queue or Text(""), size=shown + 2, visible=queue is not None),
                           Layout(self._activity(day, live), size=1), Layout(self._input(live), size=3), Layout(self._hint(), size=1))
         if self.help:
@@ -333,14 +335,17 @@ class TUI:
         for heading, text in sections:
             if text:
                 body.append(f"{heading}\n" if not body else f"\n\n{heading}\n", "bold grey62").append(text, "grey85" if heading == "plan" else "grey70")
-        return self._panel(body or Text("no plan from the planner for this day", "grey50"), "Day")
+        if not body:
+            return self._panel(Text("no plan from the planner for this day", "grey50"), "Day", "day")
+        more = "↓ more" if getattr(self, "_day_max", 0) > self.day_top else None
+        return self._panel(Page(body, self.day_top, lambda top: setattr(self, "_day_max", top)), "Day", "day", more)
 
     def _help(self) -> Panel:
         keys = Table.grid(padding=(0, 3))
         keys.add_column(style="bold bright_white", no_wrap=True)
         keys.add_column(style="grey70")
         for key, does in (("type, Enter", "queue a message for the agent (it wakes, or reads it after its current thought)"),
-                          ("Tab", "switch the pane the keys scroll: Timeline or Script"), ("↑ ↓, PgUp PgDn, wheel", "scroll it"),
+                          ("Tab", "switch the pane the keys scroll: Timeline, Script or Day"), ("↑ ↓, PgUp PgDn, wheel", "scroll it"),
                           ("Home / End", "the start / follow the newest again"), ("← →", "earlier and later days"),
                           ("Shift+← →", "a week back or on"), ("Ctrl+← →", "the first day / today"),
                           ("F8, in the game", "take control (the agent pauses); F8 again gives it back"), ("q", "quit, once the agent is done"),
@@ -451,13 +456,13 @@ class TUI:
         last = len(self.days) - 1
         index = last if self.viewing is None else self.viewing
         if wheel := MOUSE.fullmatch(key):
-            button, x = int(wheel[1]), int(wheel[2])
-            if button in (64, 65):
-                self.focus = "timeline" if x < self.console.size.width * 0.6 else "plan"
+            button, x, y = int(wheel[1]), int(wheel[2]), int(wheel[3])
+            if button in (64, 65):  # rows count from 1, the header's; the side is the Script over the Day over the Farmer (11 rows)
+                self.focus = "timeline" if x < self.console.size.width * 0.6 else "plan" if y - 2 < (self._body_rows - 11) // 2 else "day"
                 self._scroll(3 if button == 64 else -3)
         elif key in DAY_KEYS:
             to = max(0, min(last, index + DAY_KEYS[key]))
-            self.viewing, self.scroll, self.plan_top = None if to == last else to, 0, None
+            self.viewing, self.scroll, self.plan_top, self.day_top = None if to == last else to, 0, None, 0
         elif key == "\x1b[A":
             self._scroll(1)
         elif key == "\x1b[B":
@@ -475,7 +480,7 @@ class TUI:
         elif self.help and key == "\x1b":
             self.help = False
         elif key == "\t":
-            self.focus = "plan" if self.focus == "timeline" else "timeline"
+            self.focus = {"timeline": "plan", "plan": "day"}.get(self.focus, "timeline")
         elif key.startswith("\x1b"):
             pass
         elif self._quit is not None and key in ("q", "\r", "\n") and not self.typed:
@@ -496,6 +501,8 @@ class TUI:
         """Positive scrolls back (up), negative forward."""
         if self.focus == "timeline":
             self.scroll = max(0, min(self.scroll + rows, getattr(self, "_timeline_max", 0)))
+        elif self.focus == "day":
+            self.day_top = max(0, min(self.day_top - rows, getattr(self, "_day_max", 0)))
         else:
             top = self.plan_top if self.plan_top is not None else getattr(self, "_plan_shown", 1)
             self.plan_top = None if rows <= -10**6 else max(1, min(top - rows, max(1, getattr(self, "_plan_max", 1))))
@@ -525,6 +532,20 @@ class Rows:
         end = len(rows) - min(self.back, max(0, len(rows) - height))
         shown = rows[max(0, end - height):end]
         yield from (Text("\n").join(shown) if shown else Text("nothing yet", "grey50"),)
+
+
+class Page:
+    """Text wrapped to the pane's width and shown from row top, so scrolling moves by screen rows."""
+
+    def __init__(self, text: Text, top: int, report: Callable[[int], None]):
+        self.text, self.top, self.report = text, top, report
+
+    def __rich_console__(self, console: Console, options: Any):
+        height = options.height or 20
+        rows = list(self.text.wrap(console, options.max_width))
+        self.report(max(0, len(rows) - height))
+        top = min(self.top, max(0, len(rows) - height))
+        yield Text("\n").join(rows[top:top + height])
 
 
 class Code:

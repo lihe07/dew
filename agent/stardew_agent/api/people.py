@@ -114,6 +114,6 @@ class Quests(Api):
 
     @action
     async def collect(self, ctx: Any) -> Any:
-        """Take the money rewards of completed quests, through the journal."""
+        """Take the money rewards of completed quests, through the journal: {"collected": the gold, 0 for none}."""
         return await ctx.game.collect_rewards()
 

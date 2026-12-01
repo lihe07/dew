@@ -2,7 +2,7 @@
 screen is the escape hatch for anything the other actions can't do: look at, click, type in and close menus, interact with tiles, send raw input, and take screenshots.
 
 ## screen
-`screen` has `look()`, `click(target, right=False)`, `type(text)`, `close()`, `interact(where, item=None)`, `raw(ops)` and `shot(radius=None, grid=False)`. Most return a description of the open menu afterwards (see `docs("screen#Screen.look")`), or None when no menu is open.
+`screen` has `look()`, `click(target, right=False)`, `type(text)`, `close()`, `interact(where, item=None)`, `raw(ops)` and `shot(radius=None, grid=False)`. `look()` returns the open menu's description itself (see `docs("screen#Screen.look")`); `click`, `type` and `close` return `{"menu": description}` for the menu open afterwards, or None when none is; `interact` returns `{"interacted": n}`, with `"menu"` added when a menu is open.
 
 ## Screen.look
 `screen.look()` describes the open menu and how to work it from a script:
@@ -17,17 +17,17 @@ screen is the escape hatch for anything the other actions can't do: look at, cli
 
 `screen.click((x, y))` clicks at a pixel of the script's last `screen.shot()`, which must be uncropped (`that needs an uncropped screenshot`).
 
-Returns the menu's description, or `"clicked; the menu closed"`.
+Returns `{"menu": description}` for the menu open afterwards, or None when the click closed it.
 
 ```python
 screen.click("OK")
 ```
 
 ## Screen.type
-`screen.type("Mochi")` types into the menu's text box (replacing what's there), like a name for an animal. Returns the menu's description.
+`screen.type("Mochi")` types into the menu's text box (replacing what's there), like a name for an animal. Returns `{"menu": description}`.
 
 ## Screen.close
-`screen.close()` closes the open menu: plays dialogue through, pages through letters (taking attached items and accepting quests), stows what the cursor holds. Raises `ActionFailed` when closing would destroy items left in it (take them first), or when the menu can't be closed now.
+`screen.close()` closes the open menu: plays dialogue through, pages through letters (taking attached items and accepting quests), stows what the cursor holds. Returns None, or `{"menu": description}` when another menu is open after it (like the next letter). Raises `ActionFailed` when closing would destroy items left in it (take them first), or when the menu can't be closed now.
 
 ## Screen.interact
 `screen.interact(where, item=None)` walks beside each tile of `where` (a tile, an Area, or a list of tiles or things, `docs("moving#Tiles and areas")`) and presses the action button on it, holding `item` if given (else empty hands): opening things, loading machines, reading signs, shaking bushes, using the mailbox. It stops at the first menu that needs you. Returns `{"interacted": n}`, plus `"menu"` with the open menu's description. Raises `TypeError` without tiles, and an error if a single tile can't be reached.

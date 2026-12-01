@@ -16,7 +16,8 @@ print("watered", r["watered"])
 - The SDK's plain functions, the world actions: `go`, `wait`, `sleep`, `soak`, `gather`, `water`, `till`, `plant`, `place`, `fish`, `fight`, `pet`, `talk`, `answer`, `guard`.
 - Its live objects, read each time they're used, with their own calls: `farmer`, `day`, `here` (`here.find`, `here.map`, `here.info`, `here.shop`, `here.chests`), `places`, `backpack`, `catalog`, `recipes`, `people`, `quests`, `mine`, `screen` (`docs("facts#Reading facts")`).
 - The records they give, with their own calls: an Item (`.eat()`, `.ship()`, ...), a Shop (`.buy()`, `.sell()`, `.stock()`), a Chest (`.put()`, `.take()`), a Person (`.talk()`), a Recipe (`.craft()`), a Place, a Thing; and `Tile(x, y)` and `Area(x1, y1, x2, y2)` to make tiles (`docs("moving#Tiles and areas")`).
-- `help(go)`, `help(backpack)`, `help(chest.put)`: the same line as in the SDK list.
+- `help(go)`, `help(backpack)`, `help(chest.put)`: the same line as in the SDK list. `dir(x)` lists an object's fields and calls.
+- Printing an object shows what you can read from it. A record prints every field it has, by name, leaving out the empty ones: `Item(name='Parsnip', count=5, price=35, category='Vegetable', energy=25, healing=11)`. A live object prints what it holds now: `farmer(energy=200, max_energy=270, ..., money=500, place='Farm', tile=Tile(64, 15, 'Farm'))`, `backpack(free=3, full=False, 9: Parsnip x5, Hoe, ...)`, `people(34: Abigail, Alex, ...)`. Good for a `query` when you aren't sure what something holds.
 - Index: `docs("moving")`, `docs("gather")`, `docs("farming")`, `docs("fishing")`, `docs("mining")`, `docs("items")`, `docs("people")`, `docs("time")`, `docs("facts")`, `docs("screen")`.
 - The judge: `check(situation)` and `pick(description, options)` (`docs("judge")`).
 - `print(...)`, below.
@@ -69,7 +70,7 @@ When no script runs, the farmer isn't frozen: it keeps watch, fights monsters wh
 5. Screenshots the script took with `screen.shot()`.
 6. "Farmer": the status line (date, time, place and tile, energy, health, money, free slots, any open menu, and after 6pm the time until you pass out), a text map of about 10 tiles around (x rulers on top, y down the left; the symbols are listed in `docs("facts#Here.map")`) with a "Nearby:" line naming exits, people and things with their tiles and a "Backpack:" line, and what's running.
 
-So you don't need a script just to look around. The morning report adds your memory, the diary of the last days, last night's notes, and the day's facts with the inventory.
+So you don't need a script just to look around. The morning report adds the planner's goals and plan, your memory, last night's notes, and the day's facts with the inventory.
 
 ## Planning
 Plan one stretch at a time (an errand, a few hours) and run it; plan the next with fresh facts. Don't leave the farmer idle while you think. Good patterns are in `docs("examples")`, and advice on what's worth doing in `docs("strategy")`.

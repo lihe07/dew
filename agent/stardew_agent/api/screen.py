@@ -31,7 +31,8 @@ class Screen(Api):
 
     @action
     async def click(self, ctx: Any, target: Any, right: Any = False) -> Any:
-        """Click a menu component (its number, name or label), or a pixel (x, y) of an uncropped screen.shot()."""
+        """Click a menu component (its number, name or label), or a pixel (x, y) of an uncropped screen.shot(). Returns
+        {"menu": ...} for the menu then open, or None."""
         g = ctx.game
         if isinstance(target, (list, tuple)):
             if ctx.shot["cropped"]:
@@ -49,18 +50,17 @@ class Screen(Api):
         await g.click_ui(spot, right=bool(right), after=25)
         if not await g.read("state.menu"):
             await g.settle()
-            return "clicked; the menu closed"
-        return await describe_menu(g)
+        return await with_menu(g, None)
 
     @action
     async def type(self, ctx: Any, text: Any) -> Any:
-        """Type text into the open menu's text box."""
+        """Type text into the open menu's text box. Returns {"menu": ...}, or None if no menu is open."""
         await ctx.game.d.run(d.input(text=base.text(text, "text"), clear=True), d.step(5))
-        return await describe_menu(ctx.game)
+        return await with_menu(ctx.game, None)
 
     @action
     async def close(self, ctx: Any) -> Any:
-        """Close the open menu."""
+        """Close the open menu. Returns {"menu": ...} for one still open (like the next), or None."""
         await ctx.game.close_menu()
         return await with_menu(ctx.game, None)
 

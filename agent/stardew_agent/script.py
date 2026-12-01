@@ -18,6 +18,7 @@ from typing import Any
 
 from . import api, combat, wasm_host
 from .api.base import Api, record
+from .common import Outcome
 from .driver import BridgeError, Disconnected, HumanControl
 from .game import ActionError, Game, Interrupted
 from .memory import Memory
@@ -53,7 +54,6 @@ class Context:
     shot: dict = field(default_factory=lambda: {"scale": 1.0, "cropped": False})  # the last screenshot's scale, for clicks at its pixels
     finished: bool = False  # the farmer slept: the day is over
     last_night: dict | None = None  # what the night screens showed
-    only_tools: set[str] | None = None  # when set, the agent's other tools are refused
     while_idle: Callable[[asyncio.Event], Awaitable[dict]] | None = None  # work done while no script runs, until the event is set
     decide: Callable[[dict, dict[str, str]], Awaitable[tuple[str | None, float]]] | None = None  # the judge for check and pick
 
@@ -66,15 +66,6 @@ class Step:
     text: str
     ok: bool = True
     data: dict = field(default_factory=dict)  # for display: an action's name, arguments, result, journal, and status
-
-
-@dataclass
-class Outcome:
-    """What the agent reads of an action or a tool call."""
-
-    text: str
-    ok: bool = True
-    shown: dict = field(default_factory=dict)  # what the display needs
 
 
 class Rejected(Exception):
@@ -493,6 +484,8 @@ class Runner:
             raise TypeError(f"a query only looks: {name} isn't allowed; use run to act" + (", or the screenshot tool" if name == "Screen.shot" else ""))
         if name == "answer" and args and isinstance(args[0], str):
             args = [await self._pick(args[0], await self.ctx.game.read("menu.choices") or []), *args[1:]]
+        if name == "answer" and isinstance(kwargs.get("choice"), str):  # answer(choice="yes") too
+            kwargs = {**kwargs, "choice": await self._pick(kwargs["choice"], await self.ctx.game.read("menu.choices") or [])}
         me = cls() if cls.live else cls(message.get("self"))
         call = inspect.signature(fn).bind(me, self.ctx, *args, **kwargs)  # a TypeError for the script
         if kind == "action":

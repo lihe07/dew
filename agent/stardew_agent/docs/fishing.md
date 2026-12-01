@@ -2,13 +2,13 @@
 fish finds a spot, casts, and lands what bites (the minigame is skipped); what it returns, what it costs, and how to fish well.
 
 ## fish
-`fish(casts=3, where=None)`
+`fish(casts=3, at=None)`
 
-Takes the fishing rod, picks a spot in the current location, walks there, and casts `casts` times (1 to 20). By itself it casts into the deepest water within reach of the nearest good spot; with `where`, one water tile (`(x, y)` or a Tile) (say, when a river and a pond are both nearby), it stands on land in line with that tile, within casting range, and casts at it. More than one tile raises `TypeError`; a tile that isn't water raises `ActionFailed` (`[x, y] isn't water you can fish in`), and so does one with no reachable land in range. Each cast waits for a bite, hooks it, and lands the fish: the reeling minigame is skipped, so a hooked fish is caught. Treasure chests that come up are emptied into the backpack.
+Takes the fishing rod, picks a spot in the current location, walks there, and casts `casts` times (1 to 20). By itself it casts into the deepest water within reach of the nearest good spot; with `at`, one water tile (`(x, y)` or a Tile) (say, when a river and a pond are both nearby), it stands on land in line with that tile, within casting range, and casts at it. More than one tile raises `TypeError`; a tile that isn't water raises `ActionFailed` (`[x, y] isn't water you can fish in`), and so does one with no reachable land in range. Each cast waits for a bite, hooks it, and lands the fish: the reeling minigame is skipped, so a hooked fish is caught. Treasure chests that come up are emptied into the backpack.
 
 Returns `{"spot": [x, y], "casts": n, "caught": c, "got_away": g}`, plus:
-- `"note": "stopped: low energy"` when energy fell under 10 before a cast,
-- `"note": "stopped: inventory full"` when there was no free slot,
+- `"stopped": "low energy"` when energy fell under 10 before a cast,
+- `"stopped": "the backpack is full"` when there was no free slot,
 - `"treasure": True` when a treasure chest came up.
 
 A cast where nothing bit counts in `casts` but not in `caught` or `got_away`, so `caught` can be less than `casts` without anything getting away.

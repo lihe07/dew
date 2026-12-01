@@ -19,8 +19,8 @@ Both are `gather` (`docs("gather")`): `gather("machines")` collects the finished
 Forage appears fresh each day in the Forest, the Mountain, the Beach, the Bus Stop, the Backwoods and town: a round on the way somewhere is worth it.
 
 ```python
-for place in ["Forest", "Town", "Mountain"]:
-    go(place)
+for spot in ["Forest", "Town", "Mountain"]:
+    go(spot)
     gather("forage")
 ```
 

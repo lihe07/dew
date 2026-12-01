@@ -6,7 +6,7 @@ item.ship() puts items into the farm's shipping bin, from anywhere, to be paid o
 
 Walks to the farm's shipping bin (from wherever you are: it travels to the Farm first), opens it, puts in the whole stack or `count` of it, and closes it. The money comes overnight, at the item's sell price (`.price`).
 
-Returns `{"shipped": "Parsnip x10", "worth_about": 350}` (`worth_about` is `.price` times the count).
+Returns `{"shipped": "Parsnip x10", "count": 10, "worth_about": 350}` (`worth_about` is `.price` times `count`).
 
 Raises:
 - `ActionFailed` for things that can't be shipped: `Hoe can't be shipped`.

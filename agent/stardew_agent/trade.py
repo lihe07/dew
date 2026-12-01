@@ -4,7 +4,7 @@ from __future__ import annotations
 
 
 from . import driver as d
-from .common import ActionError, Interrupted, Tile, label, quality, unknown
+from .common import ActionError, Interrupted, Tile, quality, unknown
 
 
 COUNTERS = ("Buy", "OpenShop", "Blacksmith", "Carpenter", "AnimalShop", "Saloon", "IceCreamStand", "Theater_BoxOffice")
@@ -40,7 +40,7 @@ class Trade:
             self.sales.append(f"{item['name']}{quality(item)} x{moved} shipped (~{worth}g)")
         if moved < min(count or item["stack"], item["stack"]):
             raise ActionError(f"only {moved} of {count or item['stack']} {item['name']} were shipped")
-        return {"shipped": f"{item['name']}{quality(item)} x{moved}", "worth_about": worth}
+        return {"shipped": f"{item['name']}{quality(item)} x{moved}", "count": moved, "worth_about": worth}
 
     async def grid(self, player: bool) -> list[dict]:
         """The open menu's slots: the backpack's, or the container's."""
@@ -190,7 +190,7 @@ class Trade:
         if bought < count:
             why = "the backpack is full" if not await self.read("player.free_slots") else "the shop wouldn't sell more"
             raise ActionError(f"bought only {bought} of {count} {good['name']}: {why}")
-        return {"bought": f"{good['name']} x{bought}", "money": await self.read("player.money")}
+        return {"bought": f"{good['name']} x{bought}", "count": bought, "money": await self.read("player.money")}
 
     async def buy_backpack(self, spot: Tile) -> dict:
         before = await self.read({"size": "player.maxItems", "money": "player.money"})
@@ -201,7 +201,7 @@ class Trade:
         after = await self.read({"size": "player.maxItems", "money": "player.money"})
         if after["size"] <= before["size"]:
             raise ActionError(f"the backpack wasn't bought (backpack {before['size']} slots, {before['money']}g)")
-        return {"bought": f"backpack: {before['size']} -> {after['size']} slots", "money": after["money"]}
+        return {"bought": f"backpack: {before['size']} -> {after['size']} slots", "count": 1, "money": after["money"]}
 
     async def sell(self, query: str, count: int | None = None, at: Tile | None = None) -> dict:
         await self.open_shop(at)
@@ -218,7 +218,7 @@ class Trade:
             self.sales.append(f"{item['name']} x{moved} sold ({now - money}g)")
         if moved < min(count or item["stack"], item["stack"]):
             raise ActionError(f"only {moved} of {count or item['stack']} {item['name']} were sold")
-        return {"sold": f"{item['name']} x{moved}", "earned": now - money, "money": now}
+        return {"sold": f"{item['name']}{quality(item)} x{moved}", "count": moved, "earned": now - money, "money": now}
 
     async def open_chest(self, place: str, tile: Tile) -> None:
         """Walk to the chest on this tile of a place, and open it."""
@@ -236,15 +236,17 @@ class Trade:
             raise ActionError("no chest is open")
         put, text = action == "put", str(query).lower()
         moved: list[str] = []
+        total = 0
         for _ in range(72):
             if await self.read("menu.type") != "ItemGrabMenu":
                 break
             full = [s for s in await self.grid(put) if s.get("item") and not (put and text == "all" and s["item"].get("tool"))]
-            slot = next((s for s in full if text in ("all", s["item"]["name"].lower(), label(s["item"]).lower())), None)
+            # matched like find_item: the bare name (any quality) or the name with its quality, like "Parsnip (silver)"
+            slot = next((s for s in full if text in ("all", s["item"]["name"].lower(), (s["item"]["name"] + quality(s["item"])).lower())), None)
             if not slot:
                 if not moved:
                     where = "your backpack" if put else "the chest"
-                    raise ActionError(unknown(f"this isn't in {where}:", query, {label(s["item"]): label(s["item"]) for s in full}) if text != "all" else f"{where} is empty")
+                    raise ActionError(unknown(f"this isn't in {where}:", query, {s["item"]["name"] + quality(s["item"]): s["item"]["name"] + quality(s["item"]) for s in full}) if text != "all" else f"{where} is empty")
                 break
             item = slot["item"]
             if not put and not await self.read("player.free_slots"):
@@ -254,6 +256,7 @@ class Trade:
             if not n:
                 raise ActionError("that didn't move; is there room? (item.trash() can make some)")
             moved.append(f"{item['name']}{quality(item)} x{n}")
+            total += n
             if text != "all":
                 break
-        return {"moved": moved}
+        return {"moved": moved, "count": total}

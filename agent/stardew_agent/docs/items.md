@@ -4,7 +4,7 @@ The backpack and its item fields, naming items, and an item's eat, use, hold, tr
 ## backpack
 `backpack` is read live, each time it's used:
 - `for item in backpack`, `len(backpack)`: every item you carry, in slot order.
-- `backpack["Parsnip"]`: the stack with that exact name (an Item); `NotEnough` if you have none.
+- `backpack["Parsnip"]`: the first stack (in slot order) with that name, of any quality, as an Item; `backpack["Parsnip (silver)"]` only a silver one (`docs("items#Naming items")`); `NotEnough` if you have none.
 - `backpack.items`: the same items, as a list.
 - `backpack.food`: the items with `.energy` above 0.
 - `backpack.fish`: the fish.
@@ -20,7 +20,7 @@ print([(i.name, i.count) for i in items], "free:", backpack.free)
 Items are read-only records, a snapshot from when they were read, with:
 | field | what |
 |---|---|
-| `.name` | the display name, like `"Parsnip"` |
+| `.name` | the display name, without the quality, like `"Parsnip"` |
 | `.count` | how many in the stack |
 | `.price` | what one sells for at a shop (0 if it can't be sold); for items from `shop.stock()`, the shop's price |
 | `.quality` | 0 normal, 1 silver, 2 gold, 4 iridium |
@@ -29,10 +29,10 @@ Items are read-only records, a snapshot from when they were read, with:
 | `.water`, `.water_max` | the watering can's water (None for everything else) |
 | `.upgrade` | a tool's level: 0 basic, 1 copper, 2 steel, 3 gold, 4 iridium (None for non-tools) |
 
-Quality stacks are separate items, named like `"Parsnip (silver)"`.
+Quality stacks are separate stacks with the same `.name`: a silver Parsnip has `.name` `"Parsnip"` and `.quality` 1. To name one quality, add it to the name: `"Parsnip (silver)"`, `"(gold)"`, `"(iridium)"`.
 
 ## Naming items
-Wherever an SDK call takes an `item`, give a name (`"Parsnip Seeds"`) or an Item (from `backpack`, a chest's `.items` or a shop's stock; it stands for its name). Names are matched exactly, without case: `"Seeds"` matches nothing, and `"Parsnip"` isn't `"Parsnip (silver)"`. With no match it raises `NotEnough` (`you don't have 'Melon'`), or `ActionFailed` with a "did you mean" list.
+Wherever an SDK call takes an `item`, give a name (`"Parsnip Seeds"`) or an Item (from `backpack`, a chest's `.items` or a shop's stock; it stands for its name with its quality, like `"Parsnip (silver)"`). In the backpack or a chest, a name matches a stack's name, or its name with the quality, without case and otherwise exactly, and the first match in slot order is used: `"Seeds"` matches nothing, `"Parsnip"` matches a Parsnip stack of any quality, and `"Parsnip (silver)"` only a silver one. A shop's `buy` matches the stock's names the same way (its stock has no quality). With no match it raises `NotEnough` for what you carry or a chest holds (`you don't have 'Melon'; did you mean: ...`), and `ActionFailed` for what a shop doesn't sell.
 
 ## Item.eat
 `item.eat()`, like `backpack["Salad"].eat()`
@@ -76,7 +76,7 @@ Gives the item to someone, as `talk(who, gift=item)` does: `backpack["Daffodil"]
 
 Crafts a known recipe `count` times (1 to 999) through the crafting menu, stopping early if the ingredients run out. `recipes["X"]` raises `ActionFailed` for a recipe you don't know; iterate `recipes` to see what you know and `.can_make` (`docs("facts#recipes")`).
 
-Returns `{"crafted": "Chest x2"}`: check the count, it can be fewer than asked.
+Returns `{"crafted": "Chest x2", "count": 2}`: check `count`, it can be fewer than asked (0 if none were made).
 
 Raises `NotEnough` for missing ingredients (`missing ingredients for Chest: needs ...`) or no free slot (`crafting needs a free inventory slot`).
 

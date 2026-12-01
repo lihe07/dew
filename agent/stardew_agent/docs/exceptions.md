@@ -36,11 +36,11 @@ except NotEnough as ex:
 ## Which errors become which class
 An action's error message is matched, first match wins:
 - **Closed**: "closed", "locked", "festival", "isn't around today", "didn't open", "no shop is open". For example a locked shop door (`the way to SeedShop is closed: ...`), a shop whose keeper is away (`the shop didn't open ...`), `talk` to someone who isn't out today.
-- **NotEnough**: "inventory is full", "free inventory slot", "but you have Ng", "you don't have", "missing ingredients", "out of energy", "isn't in there", "is empty", "only N of", "is there room", "no tilled, empty soil". For example `buy` without the money, any item you don't have, `plant` with no tilled soil, an empty watering can with no water here, a tool you don't carry.
-- **Unreachable**: "couldn't reach", "no walking route", "couldn't get to", "lost sight", "couldn't catch up", "gave up travelling", "blocked". For example an unknown place name, someone who kept standing in the way, a person who kept walking off.
-- Anything else is a plain **ActionFailed**: `'X' isn't sold here`, `this shop doesn't buy X`, `X isn't edible`, `the cast didn't land in water`, an unknown name with its "did you mean" list, tiles in another place (`those tiles are in Town, ...: go there first`), a shop's call outside its place (`that shop is in SeedShop, ...`).
+- **NotEnough**: "inventory is full", "free inventory slot", "but you have Ng", "you don't have", "missing ingredients", "out of energy", "isn't in there", "isn't in your backpack", "isn't in the chest", "is empty", "only N of", "is there room", "no tilled, empty soil". For example `buy` without the money, any item you don't have, `plant` with no tilled soil, an empty watering can with no water here, a tool you don't carry.
+- **Unreachable**: "couldn't reach", "can't reach", "can't get beside", "no walkable path", "no walking route", "couldn't get to", "lost sight", "couldn't catch up", "gave up travelling", "blocked". For example a tile with no path to it, debris in the way, someone who kept standing in the way, a person who kept walking off.
+- Anything else is a plain **ActionFailed**: `this shop doesn't sell 'X'`, `this shop doesn't buy X`, `X isn't edible`, `the cast didn't land in water`, an unknown name (a place, a person, an item) with its "did you mean" list, tiles in another place (`those tiles are in Town, ...: go there first`), a shop's call outside its place (`SeedShop is in SeedShop, and you're in Farm: go there first`).
 
-Walking to a tile with no path raises `Unreachable` (`can't reach ... no walkable path`); `debris is in the way, clear [...] first` is a plain `ActionFailed`. `'X' isn't in the chest` (from `chest.take`) and `the chest is empty` are `NotEnough`. Catch `ActionFailed` when you want every failure.
+Walking to a tile with no path raises `Unreachable` (`can't reach ... no walkable path`), and so does debris in the way (`can't reach ...: debris is in the way, clear [...] first`). `'X' isn't in the chest` (from `chest.take`) and `the chest is empty` are `NotEnough`. Catch `ActionFailed` when you want every failure.
 
 Facts (`here.find`, `catalog[...]`, `here.info`, `people[...]`, ...) raise the same classes for their errors, e.g. an unknown item name in `catalog` is a plain `ActionFailed`.
 
@@ -103,11 +103,13 @@ except (LowEnergy, TimeToGoHome):
 
 ```python
 # keep going through a list, noting what failed
-for name in ["Haley", "Alex", "Emily"]:
+for spot in ["Forest", "Town", "Mountain"]:
     try:
-        talk(people[name])
+        go(spot)
+        gather("forage")
     except ActionFailed as ex:   # Closed, Unreachable, ... are all ActionFailed
-        print(name, "skipped:", ex.reason)
+        print(spot, "skipped:", ex.reason)
 ```
+(People are the exception: `talk([...])` with a list doesn't raise for someone it can't reach, it notes them in its results and goes on: `docs("people#talk")`.)
 
 Don't wrap everything in `except Surprise: pass`: you'll miss what you needed to know, and the script will carry on in the wrong place.

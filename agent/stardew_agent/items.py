@@ -165,9 +165,11 @@ class Items:
         return {"interacted": responded}
 
     async def place(self, item: str, tiles: list[Tile]) -> dict:
+        """Put an item down on each tile. Returns {"placed"}, plus "left" and "why_left" for the tiles without it, and "stopped"
+        if it ran out of the item."""
         await self.ready()
         todo = {tuple(t) for t in tiles}
-        placed, refused = 0, []
+        seen, stopped = Visit(), None
         first = await self.find_item(item)
         while todo:
             try:
@@ -175,23 +177,25 @@ class Items:
                 target = (await self.go(list(todo), beside=True)).target
             except Interrupted:
                 raise
-            except ActionError:
-                refused += sorted(todo)
+            except ActionError as ex:
+                seen.skipped.update(dict.fromkeys(sorted(todo), str(ex)))
                 break
             todo.discard(target)
             try:
                 held = await self.hold(first["id"])
             except ActionError:
-                return {"placed": placed, "note": f"ran out of {first['name']}", "left": len(todo) + 1}
+                stopped = f"ran out of {first['name']}"
+                seen.skipped.update(dict.fromkeys([target, *sorted(todo)], stopped))
+                break
             before = sum(i["stack"] for i in await self.inventory() if i["id"] == held["id"])
             await self.click_tile(target, after=5)
             after = sum(i["stack"] for i in await self.inventory() if i["id"] == held["id"])
             if after < before:
-                placed += 1
+                seen.done += 1
             else:
-                refused.append(target)
+                seen.skipped[target] = "the game wouldn't take it there"
         await self.empty_hands()
-        return {"placed": placed, "couldnt_place_at": refused}
+        return {"placed": seen.done, **seen.report(), **({"stopped": stopped} if stopped else {})}
 
     async def eat(self, query: str) -> dict:
         await self.ready()

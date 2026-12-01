@@ -3,14 +3,25 @@
 # separate Mods folder, a hidden virtual display. Usage: sandbox.sh start|stop|log|ready
 #   ready: start it unless it's running, then wait until the mod is listening
 #   SANDBOX_SHOW=1: in a window on your desktop instead (muted), to watch it play
+#   SANDBOX_ID=N: sandbox number N, with its own folder (.tools/sandbox-N) and port (8738+N), to run several at once
+#   SANDBOX_NO_BUILD=1: ready doesn't rebuild the mod (build once before starting several)
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
-BOX="${SANDBOX:-$ROOT/.tools/sandbox}"
-export STARDEW_BRIDGE_PORT="${STARDEW_BRIDGE_PORT:-8738}"
+if [ -n "${SANDBOX_ID:-}" ]; then BOX="${SANDBOX:-$ROOT/.tools/sandbox-$SANDBOX_ID}"; PORT=$((8738 + SANDBOX_ID)); else BOX="${SANDBOX:-$ROOT/.tools/sandbox}"; PORT=8738; fi
+export STARDEW_BRIDGE_PORT="${STARDEW_BRIDGE_PORT:-$PORT}"
+
+your_game() {  # a game running that isn't one of the sandboxes (they run with HOME in .tools/sandbox*)
+  local pid
+  for pid in $(pgrep -x StardewModdingA); do
+    tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | grep -q "^HOME=$ROOT/.tools/sandbox" || return 0
+  done
+  return 1
+}
+
 case "${1:-start}" in
   start)
-    # never run beside a real game: both share the install
-    if pgrep -x StardewModdingA >/dev/null; then echo "a game is already running" >&2; exit 1; fi
+    # never run beside your own game: both share the install (other sandboxes are fine)
+    if your_game; then echo "your game is running; close it first" >&2; exit 1; fi
     mkdir -p "$BOX/home/.config" "$BOX/Mods"
     rm -rf "$BOX/Mods/StardewMcp" "$BOX/Mods/StardewBridge"; cp -r "$ROOT/dist/StardewBridge" "$BOX/Mods/"
     # shown: a plain window, not one over the whole screen; hidden: fill the virtual screen (only the sandbox's own settings)
@@ -51,7 +62,7 @@ case "${1:-start}" in
       fi
     else
       rm -f "$session"
-      "$(dirname "$0")/build.sh" >/dev/null  # so it starts with the current mod
+      [ "${SANDBOX_NO_BUILD:-0}" = 1 ] || "$(dirname "$0")/build.sh" >/dev/null  # so it starts with the current mod
       "$0" start
     fi
     for _ in $(seq 90); do

@@ -1,4 +1,4 @@
-"""Command line. `stardew play` lets the agent play; `stardew saves` lists saves."""
+"""Command line. `stardew play` lets the agent play, with the settings in stardew.toml; `stardew saves` lists saves."""
 
 from __future__ import annotations
 
@@ -6,7 +6,6 @@ import argparse
 import asyncio
 import os
 import sys
-import tomllib
 import threading
 from pathlib import Path
 
@@ -14,8 +13,8 @@ from dotenv import load_dotenv
 from rich.console import Console
 from rich.text import Text
 
-from . import api, combat, look, vision
-from .brain import Brain
+from . import api, combat, dataset as ds, look, vision
+from .agent import Agent
 from .decide import Decider
 from .director import Director
 from .display import Display
@@ -26,6 +25,7 @@ from .driver import BridgeError, Disconnected, Driver, find_session
 from .game import ActionError, Game
 from .look import status
 from .script import Context
+from .settings import Settings, load
 from .storage import SaveData, data_root
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -34,7 +34,7 @@ PROMPT = (Path(__file__).parent / "prompts" / "agent.md").read_text().replace("{
 console = Console(highlight=False)
 MAP_STYLES = {"@": "bold black on yellow", "~": "blue", "T": "green", "t": "green", '"': "green", "B": "green", "w": "green4", "c": "yellow", "v": "bright_green", "R": "bold bright_green",
               "x": "red", "h": "dark_goldenrod", "M": "bold red", "N": "bold cyan", "A": "cyan", "D": "bold yellow", ">": "bold yellow", "L": "bold yellow", "$": "magenta", "O": "magenta",
-              "f": "bright_magenta", "!": "bright_white", "%": "grey50", "#": "grey35", "o": "grey62", "/": "dark_goldenrod", "S": "grey62", "F": "grey50", "*": "bright_white"}
+              "f": "bright_magenta", "!": "bright_white", "%": "grey50", "#": "grey35", "o": "grey62", "/": "dark_goldenrod", "S": "grey62", "F": "grey50", "*": "bright_white", "i": "bold orange1"}
 
 
 display = Display(console)
@@ -65,14 +65,14 @@ async def live_status(game: Game) -> dict:
     return {**s, "date": f"{s['weekday']} {s['season']} {s['day']}", "luck": look.luck_text(s["luck"])}
 
 
-def listen(brain: Brain) -> None:
+def listen(agent: Agent) -> None:
     """Pass typed lines to the agent's queue. A daemon thread, so a pending read never keeps the program open."""
     loop = asyncio.get_running_loop()
 
     def read() -> None:
         for line in sys.stdin:
             if text := line.strip():
-                loop.call_soon_threadsafe(brain.steer, f"PLAYER: {text}")
+                loop.call_soon_threadsafe(agent.steer, f"PLAYER: {text}")
                 loop.call_soon_threadsafe(show, "info", "(queued for the agent)")
 
     threading.Thread(target=read, daemon=True, name="stdin").start()
@@ -90,132 +90,101 @@ async def connect(speed: int = 1) -> Game:
 async def leave(game: Game) -> None:
     """Disconnect, leaving the game paused in its menu so time doesn't run on."""
     try:
-        if await game.read("state.free and not state.multiplayer") and not game.d.human:
-            await game.press(game.keys["menu"], after=5)
+        await game.pause()
     except BridgeError:
         pass
     await game.d.close()
 
 
-async def play(args: argparse.Namespace) -> None:
+async def play(s: Settings) -> None:
     key = os.environ.get("RESPAN_API_KEY")
     if not key:
         sys.exit("RESPAN_API_KEY isn't set; put it in .env")
-    game = await connect(args.speed)
+    game = await connect(s.speed)
+    dataset = ds.from_env(ROOT, s.version, s.prices, s.parent, s.note)
     try:
         if not await game.read("state.world"):
-            if args.new:
-                await game.new_game(args.new, args.new, "tokens")
-            elif args.save:
-                await game.load_save(args.save)
+            if s.new:
+                await game.new_game(s.new, s.new, "tokens")
+            elif s.save:
+                await game.load_save(s.save)
             else:
-                sys.exit("no save is loaded: load one in the game, or pass --save FOLDER or --new NAME")
+                sys.exit("no save is loaded: load one in the game, or set save = \"FOLDER\" or new = \"NAME\" in stardew.toml")
         folder = f"{await game.read('game.player.farmName')}_{await game.read('game.uniqueIDForThisGame')}"
         ctx = Context(game, while_idle=lambda stop: combat.keep_busy(game, stop), decide=Decider(key))
-        brain = Brain(ctx, api_key=key, model=args.model, system=PROMPT)
-        brain.effort = args.effort
-        if (tinyfish := os.environ.get("TINYFISH_API_KEY")) and not args.no_web:
-            brain.research = Research(brain.client, args.web_model, tinyfish)
-        save = SaveData(data_root(args.data), folder)
+        agent = Agent(ctx, api_key=key, model=s.model, system=PROMPT)
+        agent.effort, agent.dataset = s.effort, dataset
+        if dataset:
+            dataset.meter(agent.client)  # the day's spend: the agent's calls, and the planner's and web helper's, which share its client
+        if (tinyfish := os.environ.get("TINYFISH_API_KEY")) and s.web:
+            agent.research = Research(agent.client, s.web_model, tinyfish)
+        save = SaveData(data_root(s.data), folder)
         said = save.prepare()
         vision.save_to = save.screenshots
-        panels = sys.stdout.isatty() and sys.stdin.isatty() and not args.plain
-        if panels:
-            await play_in_panels(args, game, brain, ctx, save, said)
+        tui = TUI(console, header="F8 takes control") if sys.stdout.isatty() and sys.stdin.isatty() and not s.plain else None
+        planner = Planner(agent.client, s.planner_model or s.model, save.planner_file, research=agent.research, effort=s.planner_effort)
+        director = Director(game, agent, ctx, save=save, planner=planner, show=tui.show if tui else show, dataset=dataset)
+        said += [f"logging to the dataset as version {dataset.version}"] if dataset else []
+        if tui:
+            await play_in_panels(s, game, agent, director, tui, said)
             return
-        director = Director(game, brain, ctx, save=save, planner=planner(args, brain, save), show=show)
-        display.verbose = args.verbose
-        for line in said:
-            director.show("info", line)
-        if not args.no_map:
+        display.verbose = s.verbose
+        if s.map:
             async def arrived() -> None:  # a map of each new place, not after every action
                 if display.moved:
                     display.moved = False
                     await draw_map(game)
             director.after_result = arrived
         if sys.stdin.isatty():
-            listen(brain)
-        show("info", f"{args.model} via Respan · save {folder} · {f"{args.days} day(s)" if args.days else "until you quit"} · data in {save.dir}")
-        show("info", "type a message and Enter to queue it for the agent · F8 in the game takes control")
-        await director.play(args.days)
+            listen(agent)
+        for line in [*said, f"{s.model} via Respan · save {folder} · {f"{s.days} day(s)" if s.days else "until you quit"} · data in {save.dir}",
+                     "type a message and Enter to queue it for the agent · F8 in the game takes control"]:
+            director.show("info", line)
+        await director.play(s.days, s.budget)
         show("info", await status(game))
     finally:
         await leave(game)
+        if dataset:
+            await dataset.close()
+            if dataset.failed:
+                console.print(f"[red]dataset: {dataset.failed} upload(s) failed; the last: {dataset.last_error[:300]}[/]")
 
 
-def planner(args: argparse.Namespace, brain: Brain, save: SaveData) -> Planner:
-    """The planner that comes in each night; its show is the director's, set once the director is made."""
-    return Planner(brain.client, args.planner_model or args.model, save.planner_file, research=brain.research, effort=args.planner_effort)
-
-
-async def play_in_panels(args: argparse.Namespace, game: Game, brain: Brain, ctx: Context, save: SaveData, said: list[str]) -> None:
+async def play_in_panels(s: Settings, game: Game, agent: Agent, director: Director, tui: TUI, said: list[str]) -> None:
     """The full-screen view, with a tab per day; the save's last 7 days are loaded, so they can be looked through."""
-    console.print(f"[grey50]{args.model} · {save.folder} · F8 in the game takes control[/]")
-    tui = TUI(console, header="F8 takes control")
-    tui.on_steer, tui.queued, tui.usage, tui.model = brain.steer, brain.queued, lambda: brain.usage, args.model
-    tui.waiting = lambda: [goal for _, goal in brain.runner.waiting]
-    tui.line = lambda: brain.runner.script.line if brain.runner.script else None
-    tui.load(save.load_days(7))
-    director = Director(game, brain, ctx, save=save, planner=planner(args, brain, save), show=tui.show)
+    console.print(f"[grey50]{s.model} · {director.save.folder} · F8 in the game takes control[/]")
+    tui.on_steer, tui.queued, tui.usage, tui.model = agent.steer, agent.queued, lambda: agent.usage, s.model
+    tui.waiting = lambda: [goal for _, goal in agent.runner.waiting]
+    tui.line = lambda: agent.runner.script.line if agent.runner.script else None
+    tui.load(director.save.load_days(7))
     for line in said:
         director.show("info", line)
     tui.start()
     watch = asyncio.create_task(tui.watch(lambda: live_status(game)))
     try:
-        await director.play(args.days)
+        await director.play(s.days, s.budget)
         played = len([d for d in tui.days if d.title != "starting"])
         await tui.finished(f"Done: played {played} day{'s' if played != 1 else ''}. Look back with ←/→, then press q to quit.")
     finally:
         watch.cancel()
         tui.stop()
-    console.print(f"usage: {brain.usage}")
+    console.print(f"usage: {agent.usage}")
 
 
-async def saves(args: argparse.Namespace) -> None:
+async def saves() -> None:
     game = await connect()
     for s in await game.read("saves"):
         console.print(f"[bold]{s['folder']}[/]  {s['name']} of {s['farm']} farm, day {s['day']} of season {s['season']}, year {s['year']}, {s['money']}g")
     await game.d.close()
 
 
-def config(p: argparse.ArgumentParser, path: Path) -> dict:
-    """play's defaults from stardew.toml (keys named like the flags, without the dashes); a flag given still wins."""
-    if not path.exists():
-        return {}
-    try:
-        values = tomllib.loads(path.read_text())
-    except tomllib.TOMLDecodeError as ex:
-        sys.exit(f"stardew: {path.name}: {ex}")
-    known = {a.dest for a in p._actions}
-    if wrong := [k for k in values if k.replace("-", "_") not in known]:
-        sys.exit(f"stardew: {path.name}: unknown setting {', '.join(wrong)}; the settings are: {', '.join(sorted(k.replace('_', '-') for k in known - {'help'}))}")
-    return {k.replace("-", "_"): v for k, v in values.items()}
-
-
 def main() -> None:
     load_dotenv(ROOT / ".env")
-    parser = argparse.ArgumentParser(prog="stardew")
-    commands = parser.add_subparsers(dest="command", required=True)
-    p = commands.add_parser("play", help="let the agent play")
-    p.add_argument("--plain", action="store_true", help="print a line per action instead of the full-screen panels")
-    p.add_argument("--verbose", action="store_true", help="show everything: full thoughts, reports, results, and scripts")
-    p.add_argument("--days", type=int, default=0, help="stop after this many days (default: keep playing until you quit)")
-    p.add_argument("--save", metavar="FOLDER", help="load this save if none is loaded")
-    p.add_argument("--new", metavar="NAME", help="start a new game if none is loaded")
-    p.add_argument("--model", default=os.environ.get("STARDEW_MODEL", "deepseek-v4.1-flash"))
-    p.add_argument("--data", metavar="DIR", help="where the agent keeps its data (default $STARDEW_DATA, else ./stardew-data)")
-    p.add_argument("--effort", default="low", choices=["low", "medium", "high", "off"], help="how hard the agent reasons (default low; the model's own default is high, and slow)")
-    p.add_argument("--speed", type=int, default=1, help="how fast the world runs, single-player only (default 1; faster makes combat reflexes less reliable)")
-    p.add_argument("--no-web", action="store_true", help="no web lookups")
-    p.add_argument("--planner-model", metavar="MODEL", help="the model of the planner, which each night writes the diary, tidies the memory and plans tomorrow (default: the agent's model)")
-    p.add_argument("--planner-effort", default="high", choices=["low", "medium", "high", "off"], help="how hard the planner reasons (default high: it runs once a day)")
-    p.add_argument("--web-model", default="hy4-flash", metavar="MODEL", help="the model of the research helper behind the web tool (default hy4-flash)")
-    p.add_argument("--no-map", action="store_true", help="don't print the map after each action")
-    commands.add_parser("saves", help="list saves")
-    p.set_defaults(**config(p, ROOT / "stardew.toml"))
-    args = parser.parse_args()
+    parser = argparse.ArgumentParser(prog="stardew", description="play: let the agent play, with the settings in stardew.toml at the repo root; saves: list the saves")
+    parser.add_argument("command", choices=["play", "saves"])
+    command = parser.parse_args().command
     try:
-        asyncio.run({"play": play, "saves": saves}[args.command](args))
+        asyncio.run(play(load(Path(os.environ.get("STARDEW_SETTINGS") or ROOT / "stardew.toml"))) if command == "play" else saves())
     except (Disconnected, ActionError) as ex:
         sys.exit(f"stardew: {ex}")
     except KeyboardInterrupt:

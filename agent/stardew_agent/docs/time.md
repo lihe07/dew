@@ -56,7 +56,7 @@ Raises `ActionFailed` if it couldn't get into the water or got out early, and an
 ## sleep
 `sleep()`
 
-Goes home to bed: the day ends there, at any hour (an early night isn't penalized; the game has no naps, so to pass an hour use `wait`). Nothing after it in the script runs. The night's screens (shipping totals, level-ups) open the next day: if a level-up offers a profession, the next day starts by asking you to choose (`answer(0)` or `answer(1)`, permanent), and its morning report says what the night brought.
+Goes home to bed: the day ends there, at any hour (an early night isn't penalized; the game has no naps, so to pass an hour use `wait`). Nothing after it in the script runs. Then the night's screens (shipping totals, level-ups) run: the planner chooses any profession a level-up offers, and the next morning's report says what the night brought.
 
 Raises `ActionFailed` if the bed couldn't be reached. `sleep` is always allowed by the safety.
 

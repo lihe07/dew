@@ -57,6 +57,7 @@ class Api:
     value = False  # made by scripts too, like Tile(3, 4): the sandbox has its own code for these
     var = ""
     fields: dict[str, str] = {}
+    brief: tuple[str, ...] = ()  # a live class's fields its printed form shows (cheap ones: lists like here.people are left out)
 
     def __init_subclass__(cls) -> None:
         REGISTRY[cls.__name__] = cls

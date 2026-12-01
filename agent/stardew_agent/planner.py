@@ -1,7 +1,8 @@
 """The planner: once a day, at night, it reads the record of the day the agent played, writes the day's diary, tidies the
 agent's memory, keeps the long-term goals (the Community Center, money, friendships, the mines, achievements...), and writes
 the plan for tomorrow, which the agent wakes up to. Its conversation is kept from night to night (each past night's record cut
-down to the diary it wrote), so it sees the whole game while the agent sees only today."""
+down to the diary it wrote), so it sees the whole game while the agent sees only today. It also chooses the professions
+that level-ups offer in the night's screens, since they serve the long-term goals."""
 
 from __future__ import annotations
 
@@ -10,16 +11,20 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from .brain import FORGET, REMEMBER, WEB
+from . import docs
+from .agent import DOCS, FORGET, REMEMBER, SEARCH_DOCS, WEB
 from .memory import Memory, write_atomic
 from .storage import clean
 from .web import Research
 
 PROMPT = (Path(__file__).parent / "prompts" / "planner.md").read_text()
+FIRST_DAY = (Path(__file__).parent / "prompts" / "first_day.md").read_text().strip()  # the morning before the planner's first night
 PLAN = {"name": "plan", "description": "Finish the night: the diary of the day, the long-term goals as they stand now (a short document you rewrite each night: what the farm works toward, the progress on each, what's next), and the plan for tomorrow, which the agent reads when it wakes.",
         "input_schema": {"type": "object", "additionalProperties": False, "required": ["diary", "goals", "tomorrow"], "properties": {
             "diary": {"type": "string", "maxLength": 1500}, "goals": {"type": "string", "maxLength": 4000}, "tomorrow": {"type": "string", "maxLength": 3000}}}}
-TOOLS = [WEB, REMEMBER, FORGET, PLAN]
+CHOOSE = {"name": "choose", "description": "Choose the profession offered, by its number. It's permanent.",
+          "input_schema": {"type": "object", "additionalProperties": False, "required": ["option"], "properties": {"option": {"type": "integer", "enum": [0, 1]}}}}
+TOOLS = [WEB, DOCS, SEARCH_DOCS, REMEMBER, FORGET, PLAN]
 NIGHTS = 14  # nights of conversation kept; the goals and the diary carry what's older
 NIGHT_OF = "Night of "
 TODAY = "# Today's plan (from the planner, last night)"  # its heading in the morning report
@@ -101,6 +106,26 @@ class Planner:
         del self.messages[before:]  # an unfinished night is left out, so the conversation stays well-formed and small
         return ""
 
+    async def choose(self, question: str, options: list[str]) -> int | None:
+        """A level-up in the night's screens offers a profession: choose it, right after planning the night. None if it failed."""
+        before = len(self.messages)
+        self.messages.append({"role": "user", "content": [{"type": "text", "text": f"The night's screens: {question}! Choose a profession; it's permanent:\n" + "\n".join(options)}]})
+        try:
+            response = await self.client.messages.create(model=self.model, max_tokens=1000, tools=[CHOOSE], tool_choice={"type": "tool", "name": "choose"},
+                                                         system=PROMPT, messages=self.messages, thinking={"type": "disabled"})
+            call = next(b for b in response.content if b.type == "tool_use")
+            option = call.input.get("option") if isinstance(call.input, dict) else None
+            if option not in (0, 1):
+                raise ValueError(f"chose {option!r}")
+        except Exception as ex:  # the gateway may be down; the choice stays open in the game
+            self.show("error", f"the planner couldn't choose a profession: {str(ex)[:200]}")
+            del self.messages[before:]
+            return None
+        self.messages += [{"role": "assistant", "content": [b.model_dump(exclude_none=True) for b in response.content if b.type in ("text", "tool_use")]},
+                          {"role": "user", "content": [{"type": "tool_result", "tool_use_id": call.id, "content": [{"type": "text", "text": "chosen"}]}]},
+                          {"role": "assistant", "content": [{"type": "text", "text": f"(chose {options[option]})"}]}]
+        return option
+
     async def _tool(self, name: str, args: dict, memory: Memory) -> str:
         if name == "plan":
             diary, goals, tomorrow = (str(args.get(k, "")).strip() for k in ("diary", "goals", "tomorrow"))
@@ -110,10 +135,14 @@ class Planner:
             self.show("notes", f"planner, goals:\n{goals}")
             self.show("notes", f"planner, tomorrow:\n{tomorrow}")
             return "planned"
+        if name in ("docs", "search_docs"):
+            outcome = docs.tool(name, args)
+            self.show("docs", f"planner: {name} {args.get('topic') or args.get('pattern')}", ok=outcome.ok)
+            return outcome.text
         if name in ("remember", "forget"):
-            ok, text = memory.use(name, args)
-            self.show("notes", *Memory.note(name, args, ok, text), ok)
-            return text
+            outcome = memory.use(name, args)
+            self.show("notes", *Memory.note(name, args, outcome), outcome.ok)
+            return outcome.text
         if name == "web":
             if not self.research:
                 return "web lookups are off"
@@ -131,7 +160,9 @@ class Planner:
             self.messages = self.messages[starts[len(starts) - NIGHTS + 1]:]
 
     def morning(self) -> str:
-        """What the agent reads of the planner in its morning report."""
+        """What the agent reads of the planner in its morning report: a starter plan until the planner has made its own."""
+        if not self.goals and not self.tomorrow:
+            return FIRST_DAY
         parts = []
         if self.goals:
             parts.append("# Long-term goals (the planner's)\n" + self.goals)

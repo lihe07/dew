@@ -9,6 +9,8 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from .common import Outcome
+
 MAX_KEY = 60
 MAX_VALUE = 500
 MAX_KEYS = 150
@@ -58,40 +60,40 @@ class Memory:
         if self.path:
             write_atomic(self.path, dump(self.facts) + "\n")
 
-    def remember(self, key: Any, value: Any) -> tuple[bool, str]:
+    def remember(self, key: Any, value: Any) -> Outcome:
         if error := key_error(key):
-            return False, error
+            return Outcome(error, ok=False)
         if not isinstance(value, str) or not value.strip():
-            return False, "value is short text; to remove a fact use forget"
+            return Outcome("value is short text; to remove a fact use forget", ok=False)
         if len(value) > MAX_VALUE:
-            return False, f"values are at most {MAX_VALUE} characters; split it into several keys"
+            return Outcome(f"values are at most {MAX_VALUE} characters; split it into several keys", ok=False)
         key = key.strip()
         if key not in self.facts and len(self.facts) >= MAX_KEYS:
-            return False, f"memory is full ({MAX_KEYS} keys): forget stale facts first, or replace an existing key"
+            return Outcome(f"memory is full ({MAX_KEYS} keys): forget stale facts first, or replace an existing key", ok=False)
         old = self.facts.get(key)
         self.facts[key] = value.strip()  # written to disk when the day ends, as the game saves only then
-        return True, f"{'replaced' if old is not None else 'remembered'} {key} ({len(self.facts)} keys)"
+        return Outcome(f"{'replaced' if old is not None else 'remembered'} {key} ({len(self.facts)} keys)")
 
-    def forget(self, key: Any) -> tuple[bool, str]:
+    def forget(self, key: Any) -> Outcome:
         if not isinstance(key, str) or key not in self.facts:
-            return False, f"there is no key {key!r} to forget"
+            return Outcome(f"there is no key {key!r} to forget", ok=False)
         del self.facts[key]
-        return True, f"forgot {key} ({len(self.facts)} keys)"
+        return Outcome(f"forgot {key} ({len(self.facts)} keys)")
 
-    def use(self, tool: str, args: dict) -> tuple[bool, str]:
+    def use(self, tool: str, args: dict) -> Outcome:
         """The remember and forget tools, for the agent and the planner."""
         if tool == "remember":
             if set(args) != {"key", "value"}:
-                return False, "remember takes key (a short dotted name) and value (short text)"
+                return Outcome("remember takes key (a short dotted name) and value (short text)", ok=False)
             return self.remember(args["key"], args["value"])
         if set(args) != {"key"}:
-            return False, "forget takes key"
+            return Outcome("forget takes key", ok=False)
         return self.forget(args["key"])
 
     @staticmethod
-    def note(tool: str, args: dict, ok: bool, text: str) -> tuple[str, dict]:
+    def note(tool: str, args: dict, outcome: Outcome) -> tuple[str, dict]:
         """How a memory edit is shown: its text and data, for a "notes" step."""
-        return text if ok else f"{tool} refused: {text}", {"key": args.get("key"), "value": args.get("value")}
+        return outcome.text if outcome.ok else f"{tool} refused: {outcome.text}", {"key": args.get("key"), "value": args.get("value")}
 
     def render(self) -> str:
         return "\n".join(f"{k}: {' / '.join(l.strip() for l in v.splitlines() if l.strip())}" for k, v in sorted(self.facts.items()))

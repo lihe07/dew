@@ -9,6 +9,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from .common import Outcome
+
 DOCS = Path(__file__).parent / "docs"
 MAX_LINES = 40  # matching lines search_docs returns
 
@@ -59,6 +61,14 @@ def grep(pattern: str, folder: Path = DOCS) -> str:
         return f"nothing matches {pattern!r}"
     more = f"\n… {len(hits) - MAX_LINES} more; narrow the search" if len(hits) > MAX_LINES else ""
     return "\n".join(hits[:MAX_LINES]) + more
+
+
+def tool(name: str, args: dict) -> Outcome:
+    """The docs and search_docs tools, for the agent and the planner."""
+    value = args.get("topic" if name == "docs" else "pattern")
+    if not isinstance(value, str) or not value.strip():
+        return Outcome(f"{name} takes {'a topic' if name == 'docs' else 'a pattern'}", ok=False)
+    return Outcome((read if name == "docs" else grep)(value))
 
 
 def entry(name: str, folder: Path = DOCS) -> str | None:

@@ -1,0 +1,17 @@
+# One day on a new farm: does the whole loop work (sandbox, agent, night, planner, dataset metrics and cost)?
+new = "Smoke"
+days = 1
+budget = 0.25
+model = "inkling-2-mini"
+effort = "medium"
+planner-model = "deepseek-v4.1-flash-1017"
+planner-effort = "medium"
+web-model = "hy4-flash"
+version = "v2"
+parent = "v1"
+note = "baseline after the session's harness changes: night held for the planner, SDK consistency pass, guides, starter plan"
+
+[prices]
+"inkling-2-mini" = [0.06, 0.012, 0.06, 0.24]
+"deepseek-v4.1-flash-1017" = [0.04368, 0.0024, 0.04368, 0.7]
+"hy4-flash" = [0.07, 0.003, 0.07, 0.281]

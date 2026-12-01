@@ -2,19 +2,20 @@
 A shop's buy, sell and stock, Clint's geodes, the bigger backpack at Pierre's, and when shops are open.
 
 ## How shops work
-A shop counter is a Shop: `here.shop` (None if there's no counter here), or a Place's `.shop`, like `places["SeedShop"].shop`. Its calls work only in its own place, so go there first: `go("SeedShop")`, then `here.shop.buy(...)`; elsewhere they raise `ActionFailed` (`that shop is in SeedShop, and you're in Farm: go there first`). They open the shop at the counter (the shopkeeper must be behind it). A counter that asks what you want (Clint asks shop / upgrade / geodes) is answered with the shopping option. The shop is left open until the next action, which closes it.
+A shop counter is a Shop: `here.shop` (None if there's no counter here), or a Place's `.shop`, like `places["SeedShop"].shop`. Its calls work only in its own place, so go there first: `go("SeedShop")`, then `here.shop.buy(...)`; elsewhere they raise `ActionFailed` (`SeedShop is in SeedShop, and you're in Farm: go there first`; the first name is the shop's, like `IceCreamStand`). They open the shop at the counter (the shopkeeper must be behind it). A counter that asks what you want (Clint asks shop / upgrade / geodes) is answered with the shopping option. The shop is left open until the next action, which closes it.
 
-Errors when the shop won't open: `Closed` for `no shop is open, and there's no shop counter here` and `the shop didn't open ...` (the keeper may be away: `here.keeper.place` says where they were, `docs("people#people list")`).
+Errors when the shop won't open: `Closed` for `no shop is open, and there's no shop counter here` and `the shop didn't open ...` (the keeper may be away: `here.keeper.place` says where they are, `docs("people#people list")`).
 
 ## Shop.buy
 `shop.buy(item, count=1)`
 
-Buys `count` of an item the shop sells (matched by exact name, or by its number in the stock list). Buys in clicks of 25, 5 and 1. `count` is capped at the shop's stock.
+Buys `count` of an item the shop sells (matched by its name, without case: `docs("items#Naming items")`). Buys in clicks of 25, 5 and 1. `count` is capped at the shop's stock.
 
-Returns `{"bought": "Parsnip Seeds x15", "money": 485}`. If the purchases stopped partway (no room in the backpack), the count says how many were really bought.
+Returns `{"bought": "Parsnip Seeds x15", "count": 15, "money": 485}`.
 
 Raises:
 - `NotEnough` when it costs more than you have: `15x Parsnip Seeds costs 300g but you have 250g`. Do the sum first: `farmer.money // price`.
+- `NotEnough` when the purchases stopped partway, saying how many were really bought: `bought only 8 of 15 Parsnip Seeds: the backpack is full` (or `the shop wouldn't sell more`).
 - `ActionFailed` when it isn't sold here: `this shop doesn't sell 'Melon Seeds'; did you mean: ...`.
 - `Closed` as above.
 
@@ -24,14 +25,14 @@ here.shop.buy("Parsnip Seeds", min(20, farmer.money // 20))
 ```
 
 ## The bigger backpack
-At Pierre's, `here.shop.buy("Backpack")` (that exact name) buys the backpack upgrade at its spot on the counter, not from the shop menu: 12 to 24 slots for 2,000g, then 24 to 36 for 10,000g. Returns `{"bought": "backpack: 12 -> 24 slots", "money": ...}`; raises `ActionFailed` if it wasn't bought (`the backpack wasn't bought (backpack 12 slots, 1500g)`).
+At Pierre's, `here.shop.buy("Backpack")` (that exact name) buys the backpack upgrade at its spot on the counter, not from the shop menu: 12 to 24 slots for 2,000g, then 24 to 36 for 10,000g. Returns `{"bought": "backpack: 12 -> 24 slots", "count": 1, "money": ...}`; raises `ActionFailed` if it wasn't bought (`the backpack wasn't bought (backpack 12 slots, 1500g)`).
 
 ## Shop.sell
 `shop.sell(item, count=None)`
 
 Sells the whole stack (or `count` of it) to the shop. Each shop buys only some kinds of things: Pierre crops, forage and seeds; Willy fish; Clint ores, minerals and gems; Marnie animal products.
 
-Returns `{"sold": "Parsnip x10", "earned": 350, "money": 820}`.
+Returns `{"sold": "Parsnip x10", "count": 10, "earned": 350, "money": 820}`.
 
 Raises `ActionFailed` when this shop won't buy it (`this shop doesn't buy Copper Ore`), `NotEnough` when you don't have it, or when fewer moved than asked (`only 3 of 10 Parsnip were sold`).
 

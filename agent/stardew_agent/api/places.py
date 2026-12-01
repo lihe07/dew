@@ -15,7 +15,10 @@ from . import base as b
 from .base import Api, fact, field
 from .people import Person
 from .trade import Blacksmith, Chest, Shop
-from .where import Thing, tile
+from . import where
+from .where import Area, Thing, tile
+
+ONE = "a Tile or (x, y), or a thing with a .tile"
 
 
 def clock_text(clock: int) -> str:
@@ -95,7 +98,7 @@ class Place(Api):
 
 
 class Places(Api):
-    """Every location in the game, by its exact name: places["SeedShop"], or iterate them."""
+    """Every location in the game, by its game name (case doesn't matter): places["SeedShop"], or iterate them."""
 
     live = True
 
@@ -114,9 +117,10 @@ async def every(ctx: Any) -> list[Place]:
 
 
 async def place(ctx: Any, name: Any) -> Place:
-    """The place with exactly this game name; ActionError naming the nearest ones otherwise."""
-    known = await every(ctx)
-    found = next((p for p in known if p.f["name"] == b.text(name, "place")), None)
+    """The place with this game name (case doesn't matter); ActionError naming the nearest ones otherwise."""
+    known, wanted = await every(ctx), b.text(name, "place")
+    found = (next((p for p in known if p.f["name"] == wanted), None)
+             or next((p for p in known if p.f["name"].lower() == wanted.lower()), None))
     if not found:
         raise ActionError(unknown("no place is called", name, {**{p.f["name"]: str(p) for p in known}, **{p.f["title"]: str(p) for p in known if p.f["title"]}}))
     return found
@@ -126,6 +130,7 @@ class Here(Place):
     """The place you're in, read live: a Place, with what's in it."""
 
     live = True
+    brief = ("name", "title", "hours", "open")
 
     async def _name(self, ctx: Any) -> str:
         return await ctx.game.read("location.name")
@@ -162,19 +167,33 @@ class Here(Place):
         rows = await look.find_rows(ctx.game, kind, None if name is None else b.text(name, "name"))
         return [Thing.at(place, kind, r["text"], r["x"], r["y"]) for r in rows[:100]]
 
+    async def _one(self, ctx: Any, value: Any, what: str) -> tuple[int, int]:
+        """One tile in this place, as (x, y)."""
+        if isinstance(value, Area):
+            raise TypeError(f"{what} must be one tile, {ONE}; not an Area (its .center is a Tile)")
+        if isinstance(value, Person):
+            value = await value.tile(ctx)
+        if not isinstance(value, b.Api):
+            b.ints(value, 2, what, ONE)
+        place, at = b.xy(value)
+        here = await self._name(ctx)
+        if place not in (None, here):
+            raise ActionError(f"those tiles are in {place}, and you're in {here}: go there first")
+        return at
+
     @fact
     async def map(self, ctx: Any, radius: Any = 14, center: Any = None) -> str:
-        """The text map around you (or center), with a legend and what's notable."""
-        at = None if center is None else list(b.xy(center)[1])
+        """The text map around you (or center, a tile here), with a legend and what's notable."""
+        at = None if center is None else list(await self._one(ctx, center, "center"))
         return render(await look.tile_map(ctx.game, b.number(radius, "radius", 3, 45), at))
 
     @fact
-    async def info(self, ctx: Any, where: Any) -> TileInfo:
+    async def info(self, ctx: Any, tile: Any) -> TileInfo:
         """What's on one tile here."""
-        place, at = b.xy(where)
+        at = await self._one(ctx, tile, "tile")
         found = await look.tile(ctx.game, list(at))
         names = {"object": "name", "terrain": "kind", "npc": "name", "exit": "to", "action": "action"}
-        return TileInfo(x=at[0], y=at[1], tile=tile(*at, await self._name(ctx)), walkable=found["walkable"], water=bool(found["water"]), diggable=bool(found["diggable"]),
+        return TileInfo(x=at[0], y=at[1], tile=where.tile(*at, await self._name(ctx)), walkable=found["walkable"], water=bool(found["water"]), diggable=bool(found["diggable"]),
                         **{k: found[k][v] if k in found else None for k, v in names.items()})
 
 

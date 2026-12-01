@@ -64,8 +64,9 @@ class Rest:
             await self.dialogue(0)
         return {"went_to_bed": await self.read("time.text")}
 
-    async def finish_night(self, day: int | None = None) -> dict:
-        """Go through the end-of-night screens until morning, or until something needs a choice. Without day, morning is when the night screens are over."""
+    async def finish_night(self, day: int | None = None, hold: bool = False) -> dict:
+        """Go through the end-of-night screens until morning, or until something needs a choice. Without day, morning is when the night screens are over.
+        With hold, stop at the first screen and leave it open: the next day can't start until it's closed (in multiplayer, for anyone)."""
         notes: list[str] = []
         calm = 0
         await self.step(60, "state.night or state.menu")
@@ -74,6 +75,12 @@ class Rest:
             kind = menu["type"]
             if day is None:
                 menu["day"] = None if menu["state"].get("night") else -1  # anything but None counts as a new day
+            if hold and kind in ("LevelUpMenu", "ShippingMenu"):
+                if kind == "ShippingMenu":
+                    await self.step(120)
+                    totals = await self.read("menu.raw.categoryTotals")
+                    notes += [f"shipping earned {totals[-1]}g"] if totals and totals[-1] else []
+                return {"holding": kind, "notes": notes}
             if kind == "LevelUpMenu" and menu["active"]:
                 calm = 0
                 await self.step(60)
@@ -121,6 +128,11 @@ class Rest:
         x = box[0] + box[2] * (0.25 if choice == 0 else 0.75)
         await self.click_ui((x, box[1] + 300), after=30)
         return await self.finish_night()
+
+    async def pause(self) -> None:
+        """Open the game's menu, which stops the clock in single-player, unless the player has control. ready() closes it."""
+        if await self.read("state.free and not state.multiplayer") and not self.d.human:
+            await self.press(self.keys["menu"], after=5)
 
     async def date(self) -> str:
         t = await self.read("time")

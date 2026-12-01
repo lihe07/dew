@@ -5,7 +5,7 @@ An AI agent that plays Stardew Valley 1.6 by the real rules: it walks everywhere
 ```
 stardew play (Python)                                          Stardew Valley + SMAPI
   Director  days, the night, bedtime                            Stardew Bridge mod (C#)
-  Brain     agent model: run, wait, screenshot, web, remember, forget◀── socket ──▶  attach input step read frame path follow cheat
+  Agent     the model:   run, wait, screenshot, web, remember, forget◀── socket ──▶  attach input step read frame path follow cheat
   Runner    plays the agent's Python scripts                    + a journal of everything shown on screen
   Skills    walk, swing, click, travel, fish...
 ```
@@ -14,11 +14,11 @@ The mod is a small, stable instruction set. Everything game-specific lives in Py
 
 ## Setup
 
-1. Put your keys in `.env` (git-ignored; only the agent reads it): `RESPAN_API_KEY=...` for the models, and `TINYFISH_API_KEY=...` for web lookups (optional; without it the `web` tool says lookups are off).
+1. Put your keys in `.env` (git-ignored; only the agent reads it): `RESPAN_API_KEY=...` for the models, and `TINYFISH_API_KEY=...` for web lookups (optional; without it the `web` tool says lookups are off), and `DATASET_URL=...` with `DATASET_AUTH="Basic ..."` to log runs to the dataset server (optional: the main agent's model calls, the version, and each day's `gold_earned`, `money` and `turns`).
 2. `just install` builds the mod and copies it to the game's Mods folder. If the game isn't in Steam's default library, put `STARDEW_PATH="/path/to/Stardew Valley"` in `.env`.
 3. `just setup-wasm` fetches the WebAssembly Python that the agent's scripts run in (see The script sandbox).
-4. Start the game through SMAPI and load a save, or let the agent load one with `--save FOLDER` (see `just saves`) or start one with `--new NAME`.
-5. `just play --days 1`
+4. Start the game through SMAPI and load a save, or let the agent load one with `save = "FOLDER"` in `stardew.toml` (see `just saves`) or start one with `new = "NAME"`.
+5. `just play` (to stop after a day, put `days = 1` in `stardew.toml`)
 
 Commands (`just` lists them). The agent can play in two places:
 
@@ -27,43 +27,46 @@ Commands (`just` lists them). The agent can play in two places:
 
 | | Your game | Sandbox |
 |---|---|---|
-| let the agent play | `just play ARGS` | `just sandbox play ARGS` (add `--show` to watch it in a window, muted) |
+| let the agent play | `just play` | `just sandbox play` (add `--show` to watch it in a window, muted) |
 | list saves | `just saves` | `just sandbox saves` |
 | other | `just install` (put the mod in your game) | `just sandbox stop`, `just sandbox log` |
 
 Tests: `just test` (offline: fakes for the game and the model, no network) and `just test-live` (also the tests that drive a real game, in the sandbox). Setup: `just build` (the mod into `dist/`), `just setup-wasm` (once).
 
-## Flags
+## Settings
 
-`stardew play` (`just play ...`). Their defaults live in `stardew.toml` at the repo root (keys are the flags without the dashes, like `speed = 1`); a flag given on the command line wins. API keys stay in `.env`.
+`stardew play` (`just play`) takes no options: its settings are in `stardew.toml` at the repo root, and every key is optional (the defaults, and what each means, are in `agent/stardew_agent/settings.py`). A misspelt key or a wrong type stops it with what's wrong. API keys stay in `.env`.
 
-| Flag | Meaning |
+| Key | Meaning |
 |---|---|
-| `--goal TEXT` | what to aim for (default: build a thriving farm) |
-| `--days N` | stop after N days (default: keep playing until you quit) |
-| `--save FOLDER` | load this save if none is loaded |
-| `--new NAME` | start a new game if none is loaded |
-| `--model MODEL` | agent model, any gateway model (default `deepseek-v4.1-flash`, or `$STARDEW_MODEL`) |
-| `--data DIR` | where the agent keeps its data (default `$STARDEW_DATA`, else `./stardew-data`; `just` sets it to `stardew-data/` where you ran it) |
-| `--effort LEVEL` | how hard the agent reasons: `low` (default), `medium`, `high`, `off` |
-| `--speed N` | how fast the world runs, single-player only (default 1; up to 16, but faster makes combat reflexes less reliable) |
-| `--web-model MODEL` | the research subagent behind the `web` tool (default hy4-flash) |
-| `--no-web` | no web lookups |
-| `--plain` | print a line per action instead of the full-screen view (used anyway when the output isn't a terminal) |
-| `--verbose` | with `--plain`: full thoughts, reports, results, and scripts |
-| `--no-map` | with `--plain`: don't print the map on arriving somewhere |
+| `days = 3` | stop after this many days (default 0: keep playing until you quit) |
+| `save = "FOLDER"` | load this save if none is loaded (`just saves` lists them) |
+| `new = "NAME"` | start a new game if none is loaded |
+| `model = "..."` | the agent's model, any gateway model (default `deepseek-v4.1-flash`) |
+| `effort = "low"` | how hard the agent reasons: `low` (default), `medium`, `high`, `off` |
+| `speed = 1` | how fast the world runs, single-player only (1 to 16; faster makes combat reflexes less reliable) |
+| `planner-model`, `planner-effort` | the planner's model (default: the agent's) and effort (default `high`) |
+| `web = false` | no web lookups (on by default when `TINYFISH_API_KEY` is set) |
+| `web-model = "..."` | the research helper behind the `web` tool (default hy4-flash) |
+| `data = "DIR"` | where the agent keeps its data (default `$STARDEW_DATA`, else `./stardew-data`; `just` sets it to `stardew-data/` where you ran it) |
+| `version = "v2"` | the agent version the dataset logs (default: the git commit, with `-dirty` for uncommitted changes) |
+| `parent = "v1"`, `note = "..."` | the version this one improves on (already logged) and what it changes, for the dataset's version tree |
+| `plain = true` | a line per action instead of the full-screen view (used anyway when the output isn't a terminal) |
+| `verbose = true` | with `plain`: full thoughts, reports, results, and scripts |
+| `map = false` | with `plain`: don't print the map on arriving somewhere |
+| `[prices]` | last in the file: each model's dataset cost, `"model" = [input, cache read, cache write, output]` in USD per million tokens (an unlisted model costs 0) |
 
 `stardew saves` lists saves.
 
 ## How it plays
 
-The world never pauses: it runs while the agent thinks, as in multiplayer. In single-player, `--speed` runs it up to 16 times faster; game time, energy, and odds are unchanged. There are three layers.
+The world never pauses: it runs while the agent thinks, as in multiplayer. In single-player, `speed` runs it up to 16 times faster; game time, energy, and odds are unchanged. There are three layers.
 
-**1. The agent** (`brain.py`, `script.py`). A model with six tools:
+**1. The agent** (`agent.py`, `script.py`). A model with six tools:
 
 - `run`: start a Python script written against an SDK (functions like `go`, `gather`, `water`, `plant`, `fish`, `talk`, and objects like `farmer`, `here`, `backpack`, `mine`, whose records carry their own methods: `here.shop.buy(...)`, `chest.put(...)`, `item.ship()`). It runs in the background while the model thinks and replaces any script already running. `finish_current` lets the running action end first.
 - `screenshot(radius, grid)`: see the screen now, without disturbing the script.
-- `web(question)`: a small research subagent (`web.py`, `--web-model`, default hy4-flash) searches and reads pages through TinyFish's search and fetch APIs, then answers in a few sentences, so the agent's context never fills with web pages.
+- `web(question)`: a small research subagent (`web.py`, `web-model`, default hy4-flash) searches and reads pages through TinyFish's search and fetch APIs, then answers in a few sentences, so the agent's context never fills with web pages.
 - `wait`: end the turn; the model is woken when the script ends, raises, asks, or prints.
 - `remember(key, value)`: set or replace a fact in its memory; `forget(key)`: remove one (see Memory).
 
@@ -80,7 +83,7 @@ The model is woken when a script ends, raises an exception it doesn't catch, or 
 - Combat reflexes (`combat.Fight`): one decision per game tick: approach, swing with the right tool, back off when too close, eat when health is below half, retreat below the guard's limit.
 - The guard (`combat.Guard`, set by the script's `guard()`): while any action runs, `Game.step` (in slices of 10 ticks when monsters are about), each walk segment, and the visitor ask it to look; a monster within 4 tiles pauses the action for a fight, then the action goes on. Hurt with monsters close, it eats, or retreats and raises `LowHealth` once. While no script runs, `combat.keep_busy` runs the same guard, and in the mines breaks rocks next to the farmer.
 - Safety: before each action the runner raises `LowHealth` (under 30%), `LowEnergy` (under 15), and `TimeToGoHome` (after 6pm, when the walk home plus 45 minutes is about all the time left), each once until it clears. Eating, sleeping, and going home are exempt. `TimeToGoHome` aims for home by midnight.
-- If the farmer is still out at 2am, it passes out, as in the game; the director notices and gets it through the night. Level-up profession choices go to the model.
+- If the farmer is still out at 2am, it passes out, as in the game; the director notices and gets it through the night. The planner chooses the professions level-ups offer.
 
 ## What a script looks like
 
@@ -127,7 +130,7 @@ Surprise
 
 ## What you see
 
-In a terminal, a full-screen view: the day's transcript on the left (the agent's reasoning, each script's goal, one line per action with its result, items, and places walked through, `check`/`pick` decisions, safety stops), and on the right the running script with its current line marked, the Day (the planner's plan for it, its diary, and on the latest day the plan for tomorrow once the night has written it), and the farmer's status. Tabs along the top switch between days: ←/→ a day, Shift+←/→ a week, Ctrl+←/→ the first day and today; the tabs scroll to keep the day shown in view, with counts of those left out at either end. ↑/↓ scroll. The save's last 7 days are loaded from its transcripts at start, so they can be looked through after a restart. Piped or with `--plain`, the same lines are printed one after another.
+In a terminal, a full-screen view: the day's transcript on the left (the agent's reasoning, each script's goal, one line per action with its result, items, and places walked through, `check`/`pick` decisions, safety stops), and on the right the running script with its current line marked, the Day (the planner's plan for it, its diary, and on the latest day the plan for tomorrow once the night has written it), and the farmer's status. Tabs along the top switch between days: ←/→ a day, Shift+←/→ a week, Ctrl+←/→ the first day and today; the tabs scroll to keep the day shown in view, with counts of those left out at either end. Tab picks the pane to scroll (Timeline, Script or Day), and ↑/↓, PgUp/PgDn, Home/End or the mouse wheel scroll it. The save's last 7 days are loaded from its transcripts at start, so they can be looked through after a restart. Piped or with `plain = true`, the same lines are printed one after another.
 
 ## Steering from the terminal
 
@@ -138,14 +141,14 @@ In the game, **F8** gives you control: the script stops, the guard and the agent
 ## Memory
 
 - **Memory** (`memory.py`): the model's one lasting memory, facts by short dotted key (`shop.pierre.hours`, `plan.tomorrow`, `farm.chest`), set with `remember` and removed with `forget`. Keys are at most 60 characters, values 500, and there are at most 150 keys (more is refused, telling the model to forget stale ones). All of it is shown every morning under `# Memory`, sorted by key. It's saved in `memory.json`, written atomically.
-- **The night** (`planner.py`): once the farmer is in bed, the planner (`--planner-model`, default the agent's model, at `--planner-effort`) gets the record of the day as the agent played it (its thoughts and scripts, results cut short), the day's numbers, the memory and the farmer's state. It tidies the memory with `remember` and `forget` (duplicates merged, stale facts dropped, contradicted values fixed, nothing invented), may look things up with `web`, and ends with `plan`: the diary of the day, the long-term goals, and tomorrow's plan. Its conversation is kept for 14 nights in `planner.json`, each past night's record replaced by the diary it wrote. A night that fails keeps last night's goals and plan, and writes no diary.
-- **Diary**: the planner's under-120-word summary of each day, ended by the day's numbers, appended to `diary.jsonl`. The last 7 days are shown each morning.
-- Nothing else carries over between days. If the day ends without the agent going to bed (it stops answering, or the gateway refuses a request), the model gets three more turns, with only `remember` and `forget`, and the farmer is put to bed.
+- **The night** (`planner.py`): once the farmer is in bed, with the night held at its first screen, the planner (`planner-model`, default the agent's model, at `planner-effort`) gets the record of the day as the agent played it (its thoughts and scripts, results cut short), the day's numbers, the memory and the farmer's state. It tidies the memory with `remember` and `forget` (duplicates merged, stale facts dropped, contradicted values fixed, nothing invented), may look things up with `web`, and ends with `plan`: the diary of the day, the long-term goals, and tomorrow's plan. Its conversation is kept for 14 nights in `planner.json`, each past night's record replaced by the diary it wrote. A night that fails keeps last night's goals and plan, and writes no diary.
+- **Diary**: the planner's under-120-word summary of each day, ended by the day's numbers, appended to `diary.jsonl`, and shown in the view's Day pane. The agent doesn't see it: the planner keeps it in its own conversation, and what the agent needs goes into the plan or the memory.
+- Nothing else carries over between days. The agent's day ends when it calls `sleep()`. If it fails before that (the model declines, or the gateway refuses a request), the farmer is put to bed. Once the farmer is in bed, the night is held at its first screen (shipping or a level-up) while the planner writes the diary and plans, so it sees the shipping total; in multiplayer everyone waits for it. Then the screens run, and the planner chooses any profession they offer. A night with no screens is already morning: single-player pauses it in the game menu, and in multiplayer the clock runs while the planner thinks.
 - An old `notes.md` (from the `note` tool, now gone) is imported once into the key `notes` and renamed `notes.md.imported`.
 
 ## Storage
 
-Each save has a folder, `<data>/<farm name>_<game id>/`, where `<data>` is `--data DIR`, else `$STARDEW_DATA`, else `stardew-data/` in the working directory. The `just` recipes set `STARDEW_DATA` to `stardew-data/` in the directory you ran `just` from (git-ignored). A relative `--data` is taken from `agent/` under `just`, so give it an absolute path there.
+Each save has a folder, `<data>/<farm name>_<game id>/`, where `<data>` is the `data` setting, else `$STARDEW_DATA`, else `stardew-data/` in the working directory. The `just` recipes set `STARDEW_DATA` to `stardew-data/` in the directory you ran `just` from (git-ignored). A relative `data` is taken from `agent/` under `just`, so give it an absolute path there.
 
 ```
 stardew-data/Farm_123456789/
@@ -194,7 +197,7 @@ bridge/               the mod (C#): Server, Machine (instructions), Devices (inp
                       Reader, Expr, Views (what read can see), Frames, Journal
 agent/stardew_agent/
   layer 3, the agent
-    brain.py          the agent loop (tools run, wait, screenshot, web, remember, forget), context limits, steering
+    agent.py          the agent loop (tools run, wait, screenshot, web, remember, forget), context limits, steering
     director.py       days, the morning report, the night, the diary, saving at the day's end, bedtime
     planner.py        the night: the day's record, memory edits, the diary, the goals and tomorrow's plan
     memory.py         the memory: remember, forget, memory.json
@@ -235,7 +238,7 @@ justfile
 ## Development
 
 ```
-just sandbox play --save FOLDER   # the agent plays the sandbox (it starts, with the current mod, if it isn't running)
+just sandbox play                 # the agent plays the sandbox (it starts, with the current mod, if it isn't running)
 just test                         # offline tests
 just test-live                    # plus the live tests, in the sandbox
 just sandbox stop

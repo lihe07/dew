@@ -8,8 +8,7 @@ from types import SimpleNamespace as NS
 import pytest
 from stardew_agent import api, wasm_host
 from stardew_agent.api.base import Api
-from stardew_agent.brain import Brain
-from stardew_agent.driver import BridgeError
+from stardew_agent.agent import Agent
 from stardew_agent.game import ActionError
 from stardew_agent.script import Context, Runner
 
@@ -23,8 +22,7 @@ class FakeGame:
                        "player.money": 500, "player.free_slots": 12, "player.held": None, "player.friends": [],
                        "state": {"world": True}, "time.weekday": "Mon", "time.season": "spring", "time.day": 3, "time.text": "9:00 am", "player.tile": [1, 2], **(values or {})}
         self.values.setdefault("time", {"clock": self.values["time.clock"], "text": "9:00 am", "weather": "Sun", "weekday": "Mon", "season": "spring", "day": 3})
-        self.d = NS(on_journal=[])
-        self.released = False
+        self.d, self.released = NS(on_journal=[]), False
 
     async def read(self, what):
         if isinstance(what, dict) and "from" in what:
@@ -33,8 +31,6 @@ class FakeGame:
             return [self.values.get(w) for w in what]
         if isinstance(what, dict):
             return {k: self.values.get(v) for k, v in what.items()}
-        if what.startswith("bad"):
-            raise BridgeError(f"can't read {what}")
         return self.values.get(what)
 
     async def inventory(self):
@@ -46,21 +42,11 @@ class FakeGame:
             raise ActionError(f"you don't have '{query}'")
         return found
 
-    async def open_shop(self):
-        self.values["menu.type"] = "ShopMenu"
-
-    async def shop_stock(self):
-        return self.values.get("stock", [])
-
     async def release(self):
         self.released = True
 
     def drain_journal(self):
         return []
-
-    def say(self, kind, text):
-        for listener in self.d.on_journal:
-            listener({"kind": kind, "text": text})
 
 
 @pytest.fixture
@@ -90,6 +76,13 @@ def acts(monkeypatch):
         if real.kind == "action":
             monkeypatch.setitem(api.CALLS, name, (cls, fake(name, real)))
     return acts
+
+
+def returns(value):
+    """An async function which returns this, whatever it's given."""
+    async def f(*args, **kwargs):
+        return value
+    return f
 
 
 def judge(*answers):
@@ -134,12 +127,12 @@ def run_call(source, id="c1", **extra):
     return call("run", {"goal": "test", "script": source, **extra}, id)
 
 @pytest.fixture
-def make_brain(monkeypatch, acts):
-    """A brain whose model gives these replies in turn, then rests. sent records what each request saw."""
+def make_agent(monkeypatch, acts):
+    """A agent whose model gives these replies in turn, then rests. sent records what each request saw."""
 
     def make(responses, decide=None, values=None, idle=None):
         ctx = Context(FakeGame(values), decide=decide, while_idle=idle)
-        b = Brain(ctx, api_key="x", model="m", system="s")
+        b = Agent(ctx, api_key="x", model="m", system="s")
         b.runner.poll = 0.05
         sent = []
 
@@ -156,7 +149,6 @@ def make_brain(monkeypatch, acts):
         monkeypatch.setattr(b, "_send", send)
         monkeypatch.setattr(b, "_shrink", lambda: None)
         monkeypatch.setattr(b, "_keep", lambda r: [{"type": "text", "text": "ok"}])
-        monkeypatch.setattr(b, "_check_limits", lambda: None)
         return b, ctx, sent
 
     return make
@@ -168,13 +160,14 @@ def last_text(request):
 
 
 async def play(b, prompt="play", steer=None, timeout=3):
+    """The agent's turn to its end (out of replies); returns its steps."""
     if steer:
         asyncio.get_running_loop().call_later(steer[0], b.steer, steer[1])
-    return await asyncio.wait_for(collect(b.think(prompt)), timeout)
 
+    async def steps():
+        return [s async for s in b.think(prompt)]
 
-async def collect(steps):
-    return [s async for s in steps]
+    return await asyncio.wait_for(steps(), timeout)
 
 
 def names(acts):

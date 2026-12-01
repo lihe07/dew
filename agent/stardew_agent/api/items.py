@@ -13,9 +13,10 @@ from .people import talk
 
 
 class Item(Api):
-    """An item: in the backpack, a chest, or a shop's stock. Usable wherever an item goes."""
+    """An item: in the backpack, a chest, or a shop's stock. Usable wherever an item goes: it stands for its name
+    with its quality, like "Parsnip (silver)"."""
 
-    fields = {"name": "", "count": "", "price": "what it sells for (a shop's price, in its stock)", "quality": "0 normal, 1 silver, 2 gold, 4 iridium",
+    fields = {"name": 'without the quality, like "Parsnip"', "count": "", "price": "what it sells for (a shop's price, in its stock)", "quality": "0 normal, 1 silver, 2 gold, 4 iridium",
               "category": "", "energy": "what eating it gives (0 if inedible)", "healing": "", "water": "a watering can's water", "water_max": "",
               "upgrade": "a tool's level: 0 basic to 4 iridium"}
 
@@ -67,6 +68,7 @@ class Backpack(Api):
     """What you carry, read live: iterate it, len(backpack), or backpack["Parsnip"] (an Item; NotEnough if you have none)."""
 
     live = True
+    brief = ("free", "full")
 
     async def _items(self, ctx: Any) -> list[Item]:
         return [Item.of(i) for i in await ctx.game.inventory()]
@@ -106,8 +108,8 @@ class ItemInfo(Api):
     """What an item is, from the game's data (catalog["Parsnip Seeds"])."""
 
     var = "info"
-    fields = {"name": "", "id": "", "description": "", "category": "", "energy": "", "sells_for": "",
-              "crop": "for seeds: seasons, days, regrows, gives, sells_for"}
+    fields = {"name": "", "id": "", "description": "", "category": "", "energy": "", "price": "what one sells for",
+              "crop": "for seeds: seasons, days, regrows, gives, price (of what it gives)"}
 
 
 class Catalog(Api):
@@ -119,7 +121,7 @@ class Catalog(Api):
     async def get(self, ctx: Any, name: Any) -> ItemInfo:
         found = await look.item(ctx.game, b.item(name))
         return ItemInfo(name=found["name"], id=found["id"], description=found["description"], category=found["category_name"], energy=found["energy"],
-                        sells_for=found["you_sell_for"], crop=found.get("crop"))
+                        price=found["price"], crop=found.get("crop"))
 
 
 class Recipe(Api):
@@ -129,7 +131,7 @@ class Recipe(Api):
 
     @action
     async def craft(self, ctx: Any, count: Any = 1) -> Any:
-        """Craft it count times."""
+        """Craft it count times (fewer if the ingredients run out: see the result's count)."""
         return await ctx.game.craft(b.text(self.ref.get("name"), "recipe"), b.count(count, 1, 999))
 
 

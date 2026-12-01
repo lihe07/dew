@@ -2,9 +2,9 @@
 Reading the game from a script: farmer, day, here (find, map, info, exits, chests, people, shop), places, catalog, quests, recipes and people.
 
 ## Reading facts
-`farmer`, `day`, `here`, `mine`, `backpack`, `people`, `quests`, `recipes`, `places` and `catalog` are objects read live: each field is read from the game when you use it, so read it again after an action to see the change (`backpack.free` after `gather`). Reading never moves the farmer or triggers the safety, and works in queries. Records they give (an Item, a Thing, a Person, a Chest) are a snapshot from when they were read, except a Person's `.tile`, which is read live. Print what you want to see yourself: it comes with your next wake-up.
+`farmer`, `day`, `here`, `mine`, `backpack`, `people`, `quests`, `recipes`, `places` and `catalog` are objects read live: each field is read from the game when you use it, so read it again after an action to see the change (`backpack.free` after `gather`). Reading never moves the farmer or triggers the safety, and works in queries. Records they give (an Item, a Thing, a Person, a Chest) are a snapshot from when they were read, except a Person's `.tile`, `.x`, `.y`, `.place` and `.home`, which are read live each time. Print what you want to see yourself: it comes with your next wake-up.
 
-An unknown name (`people["Hailey"]`, `catalog["Parsnp"]`, `recipes["X"]`, `places["X"]`, an unknown `here.find` kind) raises `ActionFailed` with a "did you mean" list of the nearest exact names; `backpack["X"]` raises `NotEnough` when you have none.
+An unknown name (`people["Hailey"]`, `catalog["Parsnp"]`, `recipes["X"]`, `places["X"]`) raises `ActionFailed` with a "did you mean" list of the nearest exact names; `backpack["X"]` raises `NotEnough` when you have none; an unknown `here.find` kind raises `TypeError`.
 
 ## farmer
 | field | what |
@@ -69,18 +69,18 @@ print(len(spots), "forage here; nearest:", [(t.name, t.x, t.y) for t in spots[:3
 ## Here.map
 `here.map(radius=14, center=None)`
 
-A text map around the farmer (or around `center`, a tile), `radius` tiles each way (3 to 45; at most 28 up and down), with x rulers on top and y numbers down the left, a legend of the symbols used, and a list of notable things with their tiles (buildings, exits, objects and machines with what they're making, people, monsters and animals). The same kind of map comes with every wake-up; this one is bigger. Print it to read it.
+A text map around the farmer (or around `center`, a tile here), `radius` tiles each way (3 to 45; at most 28 up and down), with x rulers on top and y numbers down the left, a legend of the symbols used, and a list of notable things with their tiles (buildings, exits, objects and machines with what they're making, people, monsters and animals). The same kind of map comes with every wake-up; this one is bigger. Print it to read it.
 
-Symbols: `@` you, `.` walkable, `#` blocked, `~` water, `T` tree, `t` sapling, `o` stone, `w` weeds, `/` twig, `"` grass, `S` stump/log/boulder, `h` tilled, `c` crop (dry), `v` crop (watered), `R` crop ready, `x` dead crop, `f` forage, `O` object/machine, `$` chest, `N` person, `M` monster, `A` animal, `D` door, `>` exit, `!` interactable, `F` furniture, `L` ladder, `B` bush, `%` building, `*` artifact spot.
+Symbols: `@` you, `.` walkable, `#` blocked, `~` water, `T` tree, `t` sapling, `o` stone, `w` weeds, `/` twig, `"` grass, `S` stump/log/boulder, `h` tilled, `c` crop (dry), `v` crop (watered), `R` crop ready, `x` dead crop, `f` forage, `O` object/machine, `$` chest, `N` person, `M` monster, `A` animal, `D` door, `>` exit, `!` interactable, `F` furniture, `L` ladder, `B` bush, `%` building, `*` artifact spot, `i` an item on the ground (pick drops up with `gather("items")`).
 
 ```python
 print(here.map(20))
 ```
 
 ## Here.info
-`here.info(where)`
+`here.info(tile)`
 
-What's on one tile here, as a TileInfo: `.walkable`, `.water`, `.diggable` (can be hoed), `.object` (its name), `.terrain` (its kind), `.npc` (who stands there), `.exit` (where it leads) and `.action` (a tile action, like a counter); each is None when there's nothing of it. Raises `ActionFailed` for a tile outside the map.
+What's on one tile here, as a TileInfo: `.walkable`, `.water`, `.diggable` (can be hoed), `.object` (its name), `.terrain` (its kind), `.npc` (who stands there), `.exit` (where it leads) and `.action` (a tile action, like a counter); each is None when there's nothing of it. `tile` is a Tile or `(x, y)`, or a thing with a `.tile`; an Area or a list raises `TypeError` (for an Area, pass its `.center`). Raises `ActionFailed` for a tile outside the map, or a tile in another place (`those tiles are in Town, and you're in Farm: go there first`); `here.map`'s `center` is checked the same way.
 
 ```python
 t = here.info((64, 15))
@@ -93,7 +93,7 @@ print(t.object, t.walkable)
 ## catalog
 `catalog["Parsnip Seeds"]`
 
-What an item is, by its exact name, whether or not you have it, as an ItemInfo: `.name`, `.id`, `.description`, `.category`, `.energy`, `.sells_for`, and for seeds a `.crop`: `{"seasons": "spring", "days": 4, "regrows": "no, one harvest per seed", "gives": "Parsnip", "sells_for": 35}` (None for other items). An unknown name raises `ActionFailed`. It doesn't say what a shop charges: use `shop.stock()` (`docs("items/shops#Shop.stock")`).
+What an item is, by its name (case doesn't matter), whether or not you have it, as an ItemInfo: `.name`, `.id`, `.description`, `.category`, `.energy`, `.price` (what one sells for), and for seeds a `.crop`: `{"seasons": "spring", "days": 4, "regrows": "no, one harvest per seed", "gives": "Parsnip", "price": 35}` (`price` is what one of the produce sells for; `.crop` is None for other items). An unknown name raises `ActionFailed` with a "did you mean" list. It doesn't say what a shop charges: use `shop.stock()` (`docs("items/shops#Shop.stock")`).
 
 ```python
 print(catalog["Cauliflower Seeds"].crop)
@@ -108,7 +108,7 @@ for q in quests:
 ```
 
 ## Quests.collect
-`quests.collect()`: collects the money of every finished quest, from the journal. Returns `{"collected": "200g"}`, or `"nothing to collect"`.
+`quests.collect()`: collects the money of every finished quest, from the journal. Returns `{"collected": 200}`: the gold collected, an int (0 when nothing was finished).
 
 ## recipes
 `recipes` is what you can craft: iterate it for Recipe records with `.name`, `.needs` (the ingredients) and `.can_make` (whether you have them now), or take one by name, `recipes["Chest"]`. Craft with `.craft()` (`docs("items#Recipe.craft")`).
