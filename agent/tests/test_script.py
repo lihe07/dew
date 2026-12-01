@@ -112,7 +112,8 @@ def test_danger_is_raised_between_calls_and_mid_action(make_runner, acts):
         ctx.game.values["player.energy"] = 10
 
     why = asyncio.run(run_script(r, "try:\n    fish(20)\nexcept LowEnergy as e:\n    print('tired', e)\nfish(20)", timeout=4, during=tire))
-    assert "printed: tired energy is low (10)" in r.trace and ctx.game.released
+    tired = next(t for t in r.trace if t.startswith("printed: tired energy is low (10)"))
+    assert "the day isn't over" in tired and ctx.game.released  # not a reason to go to bed
     assert names(acts) == ["fish", "fish"] and why == ["the script ended"]  # raised once, then the script went on
 
 

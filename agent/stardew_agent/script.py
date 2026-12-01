@@ -744,7 +744,9 @@ class Runner:
         if s["hp"] < LOW_HEALTH * s["maxh"]:
             found["health"] = LowHealth(f"health is low ({s['hp']}/{s['maxh']})")
         if s["energy"] < LOW_ENERGY:
-            found["energy"] = LowEnergy(f"energy is low ({int(s['energy'])})")
+            found["energy"] = LowEnergy(f"energy is low ({int(s['energy'])}): tool work stops soon, but the day isn't over and you haven't "
+                                        "passed out. Eat something, or go on with work that costs no energy (walking, talking, shopping, "
+                                        "foraging, petting, cc.give())")
         left = until_2am(s["clock"])
         # aim to be home by midnight: going to bed later costs energy the next morning
         if s["clock"] >= 1800 and (walk := await self._walk_home(s)) is not None and left - 120 <= walk + HOME_SLACK:
