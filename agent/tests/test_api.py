@@ -234,3 +234,10 @@ def test_the_map_shows_items_on_the_ground():
     m = asyncio.run(look.tile_map(Game(), 3))
     assert m["map"].splitlines()[2 + 4 - 2][5 + 6 - 2] == "i"  # past the two ruler lines and the row number
     assert m["notable"] == ["Copper Ore on the ground (6,4)"] and "i item on the ground" in m["legend"]
+
+
+def test_clearing_the_farm_keeps_energy_for_the_rest_of_the_day():
+    from stardew_agent.work import reserve
+
+    # v16 cleared with all 270 by 10:30am and slept: half of max energy, times the share of the day (6am to midnight) left
+    assert [reserve(c, 270) for c in (600, 1000, 1800, 2100, 2400, 2530)] == [135, 105, 45, 22, 0, 0]

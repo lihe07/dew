@@ -207,6 +207,20 @@ class Full(ActionError):
     """The backpack is full, so what's here can't be taken."""
 
 
+class Paced(Full):
+    """Clearing the farm stopped to keep energy for the rest of the day."""
+
+
+PACE = 0.5  # clearing on the farm keeps this share of max energy, times the share of the day (6am to midnight) left
+
+
+def reserve(clock: int, most: float) -> int:
+    """The energy clearing leaves for the rest of the day at this clock time: v16 cleared the farm with all 270 by 10:30am, and slept."""
+    minutes = (clock // 100) * 60 + clock % 100
+    left = max(0, 24 * 60 - minutes) / (18 * 60)
+    return int(PACE * most * min(1.0, left))
+
+
 async def take_tool(g: Game, name: str) -> None:
     """Hold a tool; weeds and grass are cut with a weapon when there's no scythe."""
     try:
@@ -234,6 +248,8 @@ async def gather(g: Game, targets: set[str] | list[Tile], area: list[int] | None
     touched: list[Tile] = []
     weak: set[Tile] = set()  # big debris the tools can't break yet
     full, done = False, 0
+    paced = None  # why clearing stopped early, to keep energy for the rest of the day
+    farm = await g.read("location.name") == "Farm"
 
     async def todo() -> list[Tile]:
         found = await scan(g, wanted, area)
@@ -262,6 +278,13 @@ async def gather(g: Game, targets: set[str] | list[Tile], area: list[int] | None
                 done += 1
             return None
         kind = thing["kind"]
+        if farm and (tool or TOOLS[kind]) in ("axe", "pickaxe"):
+            s = await g.read({"energy": "player.energy", "most": "player.max_energy", "clock": "time.clock", "text": "time.text"})
+            if s["energy"] < (keep := reserve(s["clock"], s["most"])):
+                nonlocal paced
+                paced = (f"stopped clearing at {int(s['energy'])} energy: at {s['text']} the day's pace keeps {keep} for the rest of it "
+                         "(watering, fishing, foraging, cc.give()); clear more later, or eat first")
+                raise Paced(paced)
         if TOOLS[kind] or thing.get("scythe"):
             await take_tool(g, tool or TOOLS[kind] or "scythe")
             idle = 0  # swings in a row which cost no energy: they didn't land (the axe, pickaxe and hoe always cost some)
@@ -305,6 +328,8 @@ async def gather(g: Game, targets: set[str] | list[Tile], area: list[int] | None
             if "debris is in the way" not in " ".join(visit.skipped.values()) or not await cut_through(g, [list(t) for t in visit.skipped]):
                 break
     await g.step(20)
+    if paced:
+        full = False  # Paced stops like Full, but the backpack has room for the drops
     if touched and not full:
         xs, ys = [t[0] for t in touched], [t[1] for t in touched]
         reach = 8 if wanted & {"trees", "stumps", "logs"} else 3  # trees scatter wood where they fall
@@ -314,7 +339,9 @@ async def gather(g: Game, targets: set[str] | list[Tile], area: list[int] | None
     left = sorted({*await todo(), *weak} - swung)
     if left:
         why = [w for w in dict.fromkeys((visit.skipped if visit else {}).values())]
-        if full:
+        if paced:
+            why.insert(0, paced)
+        elif full:
             why.insert(0, "the backpack is full")
         if weak:
             why.append(f"{len(weak)} tiles of big debris need a better tool")
