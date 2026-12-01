@@ -26,7 +26,7 @@ PLAN = {"name": "plan", "description": "Finish the night: the diary of the day, 
 CHOOSE = {"name": "choose", "description": "Choose the profession offered, by its number. It's permanent.",
           "input_schema": {"type": "object", "additionalProperties": False, "required": ["option"], "properties": {"option": {"type": "integer", "enum": [0, 1]}}}}
 TOOLS = [WEB, DOCS, SEARCH_DOCS, REMEMBER, FORGET, PLAN]
-NIGHTS = 14  # nights of conversation kept; the goals and the diary carry what's older
+NIGHTS = 7  # nights of conversation kept (a week: each is resent every night, so it costs); the goals carry what's older
 NIGHT_OF = "Night of "
 TODAY = "# Today's plan (from the planner, last night)"  # its heading in the morning report
 RECORD = 120_000  # characters of the day's record the planner reads at most; the end of the day is kept
