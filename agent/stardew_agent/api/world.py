@@ -405,7 +405,8 @@ class Mine(Api):
 
     @action
     async def descend(self, ctx: Any, to: Any = None) -> Any:
-        """Down a floor by the nearest ladder (or a shaft); from outside, into the Mines by the elevator, to its deepest stop or to (a multiple of 5).
+        """Down a floor by the nearest ladder (or a shaft), digging for one if none shows (the nearest rocks, a few at a time); from outside,
+        into the Mines by the elevator, to its deepest stop or to (a multiple of 5).
         Returns {"cave", "level"}, as mine.cave and mine.level say them."""
         if to is not None and (await ctx.game.read("location.mine_level") or 0) > SKULL:
             raise ActionError("the elevator is only in the Mines")

@@ -24,14 +24,14 @@ print(mine.level, len(rocks), "rocks", [(m.name, m.hp) for m in mine.monsters])
 ## Mine.descend
 `mine.descend(to=None)`
 
-Goes down. From outside the mines it walks to the Mine entrance and goes in: by the elevator to the deepest floor it reaches (a multiple of 5) once you've been to floor 5 or deeper, otherwise down the ladder to floor 1. With `to` (5, 10, ... up to the deepest you've reached) it takes the elevator to that floor, from anywhere but the Skull Cavern. Inside the mines it walks to the nearest ladder down and takes it; with no ladder in sight but a shaft, it jumps down the shaft (several floors at once, and it costs some health).
+Goes down. From outside the mines it walks to the Mine entrance and goes in: by the elevator to the deepest floor it reaches (a multiple of 5) once you've been to floor 5 or deeper, otherwise down the ladder to floor 1. With `to` (5, 10, ... up to the deepest you've reached) it takes the elevator to that floor, from anywhere but the Skull Cavern. Inside the mines it walks to the nearest ladder down and takes it; with no ladder in sight but a shaft, it jumps down the shaft (several floors at once, and it costs some health). With neither in sight, it digs for one: it breaks the nearest rocks three at a time, looking after each three, and stops as soon as a ladder or shaft shows (on an infested floor, monsters and no rocks, it fights until the ladder comes). So a trip is just `mine.descend()` in a loop; breaking every rock on a floor (`gather("rocks")`) spends energy on stone, not floors.
 
 The mines open on Spring 5 of the first year: before that a landslide blocks the path from the Mountain, and `mine.descend()` or `go("Mine")` raise `Closed`.
 
 Returns `{"cave": "mines", "level": n}`, where you are now, as `mine.cave` and `mine.level` say it (Skull Cavern floors count from 1).
 
 Raises:
-- `ActionFailed`: `no ladder or shaft in sight; break rocks to find one` (gather rocks first, below), `the elevator stops every 5 floors you've reached (...)`, `can't find the way into the mines`, `the elevator is only in the Mines` (`to` in the Skull Cavern).
+- `ActionFailed`: `no ladder or shaft on this floor after breaking N rocks` (the floor's rocks ran out or are out of reach), `the elevator stops every 5 floors you've reached (...)`, `can't find the way into the mines`, `the elevator is only in the Mines` (`to` in the Skull Cavern).
 - `Unreachable` when the ladder can't be reached.
 
 When monsters are close and a ladder is in sight, a fast model decides whether to fight them first or go straight for the ladder (`docs("mining/combat#Tactics")`).
@@ -48,7 +48,7 @@ gather([r for r in rocks if r.kind != "stone"])   # only ore and gems
 A floor's ladder down appears from a broken rock, or when every monster on an infested floor (monsters but no rocks) is dead: `fight()` or `guard("all")` (`docs("mining/combat")`).
 
 ## A trip
-The pieces make a trip. Ten floors, breaking rocks until a ladder shows, home in time:
+Ten floors, home in time: `mine.descend()` digs for each ladder itself.
 
 ```python
 guard("near", flee_below=0.3)           # the default; guard("all") clears each floor too
@@ -57,15 +57,7 @@ try:
     for _ in range(10):
         if backpack.full or day.minutes_left < 330:
             break
-        for _ in range(15):             # bounded: rocks out of reach never go away
-            if mine.ladders or mine.shafts:
-                break
-            rocks = mine.rocks
-            if rocks:
-                gather(rocks[:3])       # the nearest few, then look again
-            else:
-                fight()                 # an infested floor: the ladder appears once they're dead
-        print("floor", mine.descend()["level"])   # ActionFailed if still no ladder: you decide
+        print("floor", mine.descend()["level"])   # digs for the ladder: the nearest rocks until one shows
 except LowHealth:
     print("hurt; going home")
 except (LowEnergy, TimeToGoHome):

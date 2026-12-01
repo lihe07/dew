@@ -540,6 +540,35 @@ async def enter_mine(g: Game, to: int | None) -> None:
         raise ActionError("couldn't get into the mines")
 
 
+DIG_ROUNDS = 20  # rounds of the nearest few rocks (or a fight) before giving up on a floor's ladder
+DIG_EACH = 3  # rocks broken a round, between looks for the ladder
+
+
+async def dig_for_ladder(g: Game) -> list[dict]:
+    """No way down in sight: break the nearest rocks a few at a time, looking for a ladder after each few, or fight when the
+    floor has monsters but no rocks (an infested floor's ladder comes when they're dead). Returns the ladders (or shafts) found.
+    Agents used to break every rock on the floor (gather("rocks")) whether or not a ladder had shown."""
+    skipped: set[Tile] = set()
+    broken = 0
+    for _ in range(DIG_ROUNDS):
+        found = await g.read("location.ladders")
+        if ways := [l for l in found if l["kind"] == "down"] or [l for l in found if l["kind"] == "shaft"]:
+            return ways
+        me = tuple(await g.read("player.tile"))
+        rocks = sorted((t for t in await scan(g, set(GROUPS["rocks"])) if t not in skipped), key=lambda t: abs(t[0] - me[0]) + abs(t[1] - me[1]))
+        if rocks:
+            near = rocks[:DIG_EACH]
+            done = (await gather(g, near))["done"]
+            broken += done
+            if not done:
+                skipped.update(near)  # out of reach: try others
+        elif await g.read({"from": "location.monsters", "where": "not hidden"}):
+            await fight(g)
+        else:
+            break
+    raise ActionError(f"no ladder or shaft on this floor after breaking {broken} rocks" + ("; some rocks are out of reach" if skipped else ""))
+
+
 async def descend(g: Game, to: int | None = None) -> dict:
     """Down a floor: into the mines from outside (the elevator's deepest stop, or floor to), else the nearest ladder down, or a
     shaft (jumped into) when there's no ladder. With monsters close and a way down in sight, the tactics model may choose to go
@@ -554,7 +583,7 @@ async def descend(g: Game, to: int | None = None) -> dict:
                           "monsters": {"from": "location.monsters", "where": "not hidden"}})
     ladders = [l for l in state["ladders"] if l["kind"] == "down"] or [l for l in state["ladders"] if l["kind"] == "shaft"]
     if not ladders:
-        raise ActionError("no ladder or shaft in sight; break rocks to find one")
+        ladders = await dig_for_ladder(g)
     close = [m for m in state["monsters"] if abs(m["px"] - state["me"][0]) + abs(m["py"] - state["me"][1]) < 300]
     guard, mode = g.guard, g.guard.fight
     if close and guard.tactics and await g.armed():

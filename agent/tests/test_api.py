@@ -241,3 +241,33 @@ def test_clearing_the_farm_keeps_energy_for_the_rest_of_the_day():
 
     # v16 cleared with all 270 by 10:30am and slept: half of max energy, times the share of the day (6am to midnight) left
     assert [reserve(c, 270) for c in (600, 1000, 1800, 2100, 2400, 2530)] == [135, 105, 45, 22, 0, 0]
+
+
+def test_descend_digs_for_the_ladder_a_few_rocks_at_a_time_not_the_whole_floor(monkeypatch):
+    import asyncio
+
+    from stardew_agent import work
+
+    rocks = {(x, 5): {"kind": "stone"} for x in range(1, 21)}
+    broken = []
+
+    class Floor:
+        async def read(self, what):
+            if what == "location.ladders":  # the ladder shows once 5 rocks are broken
+                return [{"kind": "down", "x": 9, "y": 9}] if len(broken) >= 5 else []
+            if what == "player.tile":
+                return [0, 5]
+            return []
+
+    async def scan(g, wanted, area=None):
+        return {t: v for t, v in rocks.items() if t not in broken}
+
+    async def gather(g, targets, area=None, tool=None):
+        broken.extend(targets)
+        return {"done": len(targets)}
+
+    monkeypatch.setattr(work, "scan", scan)
+    monkeypatch.setattr(work, "gather", gather)
+    ways = asyncio.run(work.dig_for_ladder(Floor()))
+    assert ways == [{"kind": "down", "x": 9, "y": 9}]
+    assert broken == [(x, 5) for x in range(1, 7)]  # the nearest, three at a time, and no more once the ladder showed
