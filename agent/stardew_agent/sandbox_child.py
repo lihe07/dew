@@ -334,6 +334,14 @@ def namespace(channel: Channel, api: dict) -> dict[str, Any]:
             ns["__len__"] = lambda self, w=f"{name}.each": len(channel.call(w, self, (), {}))
         if c["get"]:
             ns["__getitem__"] = lambda self, key, w=f"{name}.get": channel.call(w, self, (key,), {})
+
+            def get(self: Any, key: Any, default: Any = None, w: str = f"{name}.get") -> Any:
+                """Like a dict's get: the one called key, or default when there's none (backpack.get("Leek"))."""
+                try:
+                    return channel.call(w, self, (key,), {})
+                except (ActionFailed, KeyError):
+                    return default
+            ns["get"] = get
         made[name] = type(name, (Live if c["single"] else Record,), ns)
     channel.classes = made
 

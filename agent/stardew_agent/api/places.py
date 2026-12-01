@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from .. import look
+from .. import look, work
 from ..common import unknown
 from ..game import ActionError
 from ..look import render
@@ -169,8 +169,12 @@ class Here(Place):
         """Things of a kind here (and with name in their name), nearest first."""
         if kind in ("chests", "people"):
             raise TypeError(f"use here.{kind}: it gives {'Chest' if kind == 'chests' else 'Person'} records, with their methods")
-        if kind not in look.FINDABLE:
+        if (canonical := work.kind_of(kind, look.FINDABLE)) is None:
+            if name is None and isinstance(kind, str) and kind[:1].isupper() and (rows := await look.find_rows(ctx.game, "forage", kind)):  # a forage's name, like "Leek"
+                place = await self._name(ctx)
+                return [Thing.at(place, "forage", r["text"], r["x"], r["y"]) for r in rows[:100]]
             raise TypeError(f"find's kind is one of {', '.join(look.FINDABLE)}; not {kind!r}")
+        kind = canonical
         place = await self._name(ctx)
         rows = await look.find_rows(ctx.game, kind, None if name is None else b.text(name, "name"))
         return [Thing.at(place, kind, r["text"], r["x"], r["y"]) for r in rows[:100]]

@@ -287,3 +287,12 @@ def test_scripts_queue_in_three_slots_and_their_line_is_followed(make_runner, ac
 
     asyncio.run(run_script(r, "n = 0\nwhile n < 1_000_000:\n    n += 1\nfarmer.money", timeout=20, during=watch))
     assert seen & {2, 3}  # the line is followed in pure Python too: inside the loop, before any SDK call
+
+
+@needs_wasm
+def test_lookups_have_a_dicts_get(make_runner):
+    """backpack.get(...) failed 9 scripts in five runs: a lookup takes it like a dict, with a default when there's none."""
+    r, _ = make_runner({"inventory": [{"id": "Leek", "name": "Leek", "stack": 2, "quality": 0, "slot": 0, "tool": False}]})
+    why = asyncio.run(run_script(r, "print(backpack.get('Leek').count, backpack.get('Parsnip'), backpack.get('Parsnip', 0))"))
+    assert why == ["the script ended"]
+    assert "printed: 2 None 0" in r.trace

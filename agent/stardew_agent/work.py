@@ -142,6 +142,17 @@ TOOLS = {"stone": "pickaxe", "ore": "pickaxe", "gems": "pickaxe", "boulders": "p
 GROUPS = {"rocks": ("stone", "ore", "gems"),
           "debris": ("weeds", "twigs", "stone", "ore", "gems", "grass", "saplings", "trees", "stumps", "logs", "boulders", "dead_crops")}
 KINDS = [*TOOLS, *GROUPS]
+ALIASES = {"rock": "rocks", "stones": "stone", "artifact_spot": "dig_spots", "artifact_spots": "dig_spots", "dig_spot": "dig_spots", "artifacts": "dig_spots"}
+
+
+def kind_of(name: Any, allowed: Any) -> str | None:
+    """The kind a loose name means, among allowed: "tree" is trees, "stones" is stone, "dig spot" is dig_spots; None if none.
+    Agents failed 28 scripts in five runs on names like these."""
+    n = str(name).strip().lower().replace(" ", "_").replace("-", "_")
+    for c in (n, ALIASES.get(n), n + "s", n[:-1] if n.endswith("s") else None, n[:-2] if n.endswith("es") else None):
+        if c and c in allowed:
+            return c
+    return None
 ORE = {"(O)751": "copper", "(O)849": "copper", "(O)290": "iron", "(O)850": "iron", "(O)764": "gold", "(O)765": "iridium", "(O)95": "radioactive"}
 GEMS = {"(O)2": "diamond", "(O)4": "ruby", "(O)6": "jade", "(O)8": "amethyst", "(O)10": "topaz", "(O)12": "emerald", "(O)14": "aquamarine", "(O)44": "gem", "(O)46": "mystic"}
 CLUMPS = {"large stump": ("stumps", 1), "large log": ("logs", 2), "boulder": ("boulders", 2), "meteorite": ("boulders", 3), "mine boulder": ("boulders", 0)}  # and the tool level each needs

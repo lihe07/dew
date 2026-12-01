@@ -271,3 +271,11 @@ def test_descend_digs_for_the_ladder_a_few_rocks_at_a_time_not_the_whole_floor(m
     ways = asyncio.run(work.dig_for_ladder(Floor()))
     assert ways == [{"kind": "down", "x": 9, "y": 9}]
     assert broken == [(x, 5) for x in range(1, 7)]  # the nearest, three at a time, and no more once the ladder showed
+
+
+def test_loose_kind_names_mean_the_kind():
+    from stardew_agent import work
+
+    # agents failed 28 scripts in five runs on these
+    assert [work.kind_of(n, work.KINDS) for n in ("tree", "stones", "stump", "weed", "Saplings", "dig spot", "rock", "dragons")] == [
+        "trees", "stone", "stumps", "weeds", "saplings", "dig_spots", "rocks", None]

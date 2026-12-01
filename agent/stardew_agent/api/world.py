@@ -92,9 +92,18 @@ class World(Api):
         where spans, if given."""
         names = [what] if isinstance(what, str) else what
         if isinstance(names, (list, tuple)) and names and all(isinstance(n, str) for n in names):
-            if unknown := [n for n in names if n not in work.KINDS]:
-                raise TypeError(f"gather takes kinds from {', '.join(work.KINDS)}; not {', '.join(map(repr, unknown))}")
-            targets: Any = work.kinds(names)
+            kinds = [work.kind_of(n, work.KINDS) for n in names]
+            if unknown := [n for n, k in zip(names, kinds) if k is None]:
+                # an item's name, like "Leek": the forage of that name here
+                found = [(r["x"], r["y"]) for n in unknown if n[:1].isupper() for r in await look.find_rows(ctx.game, "forage", n)]
+                if not found:
+                    raise TypeError(f"gather takes kinds from {', '.join(work.KINDS)}, or a forage's name; not {', '.join(map(repr, unknown))} "
+                                    "(none of that forage is here)")
+                if len(unknown) < len(names):
+                    raise TypeError("gather takes kinds or forage names, not both at once")
+                targets: Any = found
+            else:
+                targets = work.kinds(kinds)
         else:
             targets = await b.tiles(ctx, what)
         box = None
