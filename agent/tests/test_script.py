@@ -222,27 +222,22 @@ def test_a_stopped_or_hung_script_is_gone_and_gets_nothing_more_done(make_runner
     assert any("stopped partway" in t for t in r.trace)
 
 
-def test_a_log_wakes_the_agent_while_the_script_runs(make_runner, acts, monkeypatch):
-    monkeypatch.setattr(script, "WAKE_EVERY", 0.3)
-    monkeypatch.setattr(script, "GATHER", 0.05)
-    acts.seconds["fish"] = 0.8
+def test_a_print_waits_for_the_next_wake_up(make_runner, acts):
+    """v16 woke the agent 23 times in a day for printed progress: a print no longer wakes it; it comes with the script's end."""
+    acts.seconds["fish"] = 0.3
     r, _ = make_runner()
 
     async def go():
         r.start()
-        await r.run("print('a treasure chest!')\nprint('and a second one')\nfish(3)\nprint('later')\nfish(3)", "test")
-        await until(lambda: r._why)  # woken a moment after the two messages, as one
-        trace, _, why = r.take()
-        assert why == ["the script sent messages (it's still running)"] and r.script is not None
-        assert "printed: a treasure chest!" in trace
-        await until(lambda: "printed: later" in r._trace, 3)
-        await until(lambda: r._why, 3)  # once the gap since the last wake-up has passed
-        _, _, again = r.take()
+        await r.run("print('a treasure chest!')\nfish(3)\nprint('later')", "test")
         await until(lambda: r.script is None, 3)
+        trace, _, why = r.take()
         await r.halt("test over")
-        return again
+        return trace, why
 
-    assert asyncio.run(go()) == ["the script sent messages (it's still running)"]
+    trace, why = asyncio.run(go())
+    assert "printed: a treasure chest!" in trace and "printed: later" in trace
+    assert not any("sent messages" in w for w in why)  # one wake-up, for the end
 
 
 def test_scripts_queue_in_three_slots_and_their_line_is_followed(make_runner, acts):

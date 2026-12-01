@@ -32,8 +32,6 @@ LIMITS = {"fuel": 100_000_000_000, "memory": 256 << 20}  # per script: WebAssemb
 MAX_SOURCE = 20_000  # characters
 MAX_SECONDS = 30 * 60  # real time per script
 MAX_LOGS = 200  # log lines per script
-WAKE_EVERY = 30  # seconds: a script's messages wake the agent at most this often; meanwhile they wait in the queue
-GATHER = 1.0  # seconds a message waits for more, before it wakes the agent
 QUEUE = 3  # script slots: the running one, and two waiting their turn
 MAX_TEXT = 500  # characters kept of anything else the script's process says
 MAX_LOG_TEXT = 6000  # characters kept of one log line, enough for a map
@@ -263,11 +261,8 @@ class Runner:
         self._job: asyncio.Task | None = None
         self._cancel: BaseException | None = None  # what a cancelled action raises
         self._listening = False
-        self._woken_for_messages = -WAKE_EVERY  # when messages last woke the agent
-        self._queued = False  # messages the agent hasn't been woken for
         self.waiting: list[tuple[str, str]] = []  # scripts in slots 2 and 3: (source, goal)
         self.printed: list[tuple[float, str]] = []  # what the script printed (and when), until the agent reads it
-        self._message_timer: asyncio.TimerHandle | None = None
 
     # --- control -------------------------------------------------------------------------------------------
 
@@ -434,9 +429,7 @@ class Runner:
                         script.output.append(logged)
                     else:
                         self._note("printed: " + logged, "log")
-                        self.printed.append((time.monotonic(), logged))
-                        self._queued = True
-                        self._wake_for_messages()
+                        self.printed.append((time.monotonic(), logged))  # it waits for the next wake-up: a print doesn't wake the agent
                 elif "call" in message:
                     try:
                         reply = await self._answer(script, message)
@@ -551,10 +544,6 @@ class Runner:
         self.emit(Step("script", "ended"))
         if self.script is script:
             self.script = None
-        self._queued = False  # its messages go with this wake-up
-        if self._message_timer:
-            self._message_timer.cancel()
-            self._message_timer = None
         how, *rest = script.outcome or ("killed", "it ended without saying how")
         if how == "done" and self.waiting:  # the next one goes on at once: the agent queued it
             asyncio.get_running_loop().create_task(self._start_next())
@@ -598,19 +587,6 @@ class Runner:
     def _note(self, line: str, kind: str = "info", ok: bool = True) -> None:
         self._trace.append(line)
         self.emit(Step(kind, line, ok))
-
-    def _wake_for_messages(self) -> None:
-        """A script's messages wake the agent, which reads them all: after a moment (so a burst comes as one, and a script
-        which ends meanwhile wakes it just once), and not more often than WAKE_EVERY."""
-        if self._queued and not self._message_timer:
-            wait = max(GATHER, self._woken_for_messages + WAKE_EVERY - time.monotonic())
-            self._message_timer = asyncio.get_running_loop().call_later(wait, self._messages_due)
-
-    def _messages_due(self) -> None:
-        self._message_timer = None
-        if self.script and self._queued:
-            self._woken_for_messages, self._queued = time.monotonic(), False
-            self.wake("the script sent messages (it's still running)")
 
     def wake(self, why: str) -> None:
         self._why.append(why)
