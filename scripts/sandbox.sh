@@ -13,9 +13,12 @@ if [ -n "${SANDBOX_ID:-}" ]; then BOX="${SANDBOX:-$ROOT/.tools/sandbox-$SANDBOX_
 else BOX="${SANDBOX:-$ROOT/.tools/sandbox}"; PORT=8738; display="-a"; fi
 export STARDEW_BRIDGE_PORT="${STARDEW_BRIDGE_PORT:-$PORT}"
 
-your_game() {  # a game running that isn't a sandbox (they run with HOME in some checkout's .tools/sandbox*)
-  local pid
+your_game() {  # a game running from this install that isn't a sandbox (they run with HOME in some checkout's .tools/sandbox*);
+  # one from another install (a server in a container, say) shares nothing with the sandboxes
+  local pid here
+  here="$(realpath "$STARDEW_PATH")"
   for pid in $(pgrep -x StardewModdingA); do
+    [ "$(realpath "/proc/$pid/cwd" 2>/dev/null)" = "$here" ] || continue
     tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | grep -q "^HOME=.*/\.tools/sandbox" || return 0
   done
   return 1
