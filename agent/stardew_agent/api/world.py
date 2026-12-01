@@ -17,7 +17,7 @@ from .screen import with_menu
 from .where import Area, Thing, Tile, tile
 
 
-EARLY_NIGHT = 1800  # sleep() before this clock time...
+EARLY_NIGHT = 2100  # sleep() before this clock time...
 SPARE_ENERGY = 0.25  # ...with this share of max energy left refuses, unless forced
 
 
