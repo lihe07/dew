@@ -71,6 +71,18 @@ class AccountRefused(ModelFailed):
     """The gateway refused the account itself (no credits, a bad key, no access to the model): no later day would go better."""
 
 
+async def ask(client: Any, **request: Any) -> Any:
+    """One model request, asked again while the gateway refuses the account (it has been momentary: credits topped up, a balance at
+    zero for a moment), then AccountRefused. The agent's and the planner's requests go through here."""
+    for wait in (*REFUSED_WAITS, None):
+        try:
+            return await client.messages.create(**request)
+        except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as ex:
+            if wait is None:
+                raise AccountRefused(f"the gateway refused the account: {ex.message[:300]}") from None
+            await asyncio.sleep(wait)
+
+
 
 @dataclass
 class Usage:
@@ -401,7 +413,7 @@ class Agent:
         """One model call, tried again as each failure allows: rate limits back off, a refused account waits a few minutes (it has
         been momentary), images go when the model refuses them, and an empty reply is asked again."""
         started = time.monotonic()
-        limited = refused = empty = 0
+        limited = empty = 0
         while True:
             request = dict(
                 model=self.model, max_tokens=6000, tools=TOOLS, messages=marked(self.messages),
@@ -411,18 +423,12 @@ class Agent:
             )
             sent = time.time()
             try:
-                response = await self.client.messages.create(**request)
+                response = await ask(self.client, **request)
             except anthropic.RateLimitError:
                 limited += 1
                 if limited > 4:
                     raise ModelFailed("the gateway kept limiting the rate of requests") from None
                 await asyncio.sleep(5 * 2**limited)
-                continue
-            except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as ex:
-                refused += 1
-                if refused > len(REFUSED_WAITS):
-                    raise AccountRefused(f"the gateway refused the account: {ex.message[:300]}") from None
-                await asyncio.sleep(REFUSED_WAITS[refused - 1])
                 continue
             except anthropic.BadRequestError as ex:
                 if self.images and "unsupported_input_type" in f"{ex} {ex.body}":
