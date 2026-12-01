@@ -194,7 +194,9 @@ class Director:
         """The day's numbers for the dataset: what it cost (every model call: the agent's, the planner's, the web helper's), gold,
         turns, and the race: the Community Center's bundles and rooms done, against the game day (Spring 1 of year 1 is 1)."""
         d = self.dataset
-        d.metric("cost_usd", d.take_spent())
+        spent, by = d.take_spent()
+        d.metric("cost_usd", spent)
+        self.show("info", f"the day cost ${spent:.4f}" + (f" ({', '.join(f'{m} ${c:.4f}' for m, c in sorted(by.items(), key=lambda x: -x[1]))})" if by else ""))
         d.metric("turns", self.agent.usage.turns)
         d.metric("game_day", (start["year"] - 1) * 112 + SEASONS.index(str(start["season"]).lower()) * 28 + start["day"])
         if now:

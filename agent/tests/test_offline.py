@@ -110,7 +110,7 @@ def test_a_call_is_priced_by_its_model():
         await d.close()
         return [b["cost"] for b in sent if "cost" in b], spent, d.spent
 
-    assert asyncio.run(go()) == ([1 + 0.1 + 2, 0], 2 * (1 + 0.1 + 2), 0)
+    assert asyncio.run(go()) == ([1 + 0.1 + 2, 0], (2 * (1 + 0.1 + 2), {"m": 2 * (1 + 0.1 + 2), "other": 0}), 0)  # in all and by model
 
 
 def test_a_model_that_takes_no_images_loses_them_and_carries_on():

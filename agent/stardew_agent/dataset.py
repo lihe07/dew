@@ -42,6 +42,7 @@ class Dataset:
         self.prices = prices or {}  # model: USD per million tokens (input, cache read, cache write, output); the gateway doesn't report cost
         self.spent = 0.0  # USD on every model call through the metered client since the last take_spent()
         self.total = 0.0  # and since the run started
+        self.by_model: dict[str, float] = {}  # self.spent, by model
         self.http = httpx.AsyncClient(base_url=url.rstrip("/") + "/api/v1/", headers={"Authorization": auth, "Content-Type": "application/json"}, timeout=30)
         self.failed, self.last_error = 0, ""
         self._pending: set[asyncio.Task] = set()
@@ -82,12 +83,14 @@ class Dataset:
             response = await create(**request)
             cost = self.cost(request["model"], response.usage)
             self.spent, self.total = self.spent + cost, self.total + cost
+            self.by_model[request["model"]] = self.by_model.get(request["model"], 0.0) + cost
             return response
         client.messages.create = metered
 
-    def take_spent(self) -> float:
-        spent, self.spent = self.spent, 0.0
-        return spent
+    def take_spent(self) -> tuple[float, dict[str, float]]:
+        """What was spent since the last call, in all and by model."""
+        spent, by, self.spent, self.by_model = self.spent, self.by_model, 0.0, {}
+        return spent, by
 
     def call(self, session: str, request: dict, response: Any, started: float, ended: float) -> None:
         u = response.usage
