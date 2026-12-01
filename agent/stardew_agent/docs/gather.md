@@ -10,7 +10,7 @@ Works through every target in the current location: walks beside the nearest (by
 - `where`: only targets inside the box these tiles span (usually an Area, corners included).
 - `tool`: use this tool on every target instead (`"pickaxe"`, `"axe"`, `"hoe"`, `"scythe"`, `"weapon"`). On listed tiles with nothing known on them, it swings the tool once each.
 
-Returns `{"done": n, "got": {"Stone": 12, "Copper Ore": 3}}`: how many targets were dealt with, and what the backpack gained. When something is still there it adds `"left": [[x, y], ...]` (at most 20) and `"why_left"`: out of reach (and why), big debris your tools can't break yet, or `the backpack is full`. A full backpack stops it; it doesn't raise.
+Returns `{"done": n, "got": {"Stone": 12, "Copper Ore": 3}}`: how many targets were dealt with, and what the backpack gained. When something is still there it adds `"left": [[x, y], ...]` (at most 20) and `"why_left"`: out of reach (and why), big debris your tools can't break yet, or `the backpack is full`. A full backpack stops it; it doesn't raise. On the Farm, axe and pickaxe work (trees, stumps, boulders, stone) also stops when energy runs ahead of the clock: it keeps half of your max energy times the share of the day left (about 105 of 270 at 10am, 45 at 6pm), and `why_left` says so. Clearing more later, or after eating, goes on. The mines aren't paced.
 
 Raises `NotEnough` when a tool is missing (`you don't have a pickaxe`) or energy runs out (`out of energy; eat something or sleep (done 12)`), `TypeError` for an unknown kind. While it runs, the guard fights monsters that come close (`docs("mining/combat#guard")`).
 
