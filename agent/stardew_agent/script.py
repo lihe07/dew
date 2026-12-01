@@ -794,7 +794,8 @@ class Runner:
                 if clock is not None and now is not None and now >= clock:  # passing out meanwhile jumps to the next morning
                     self.idle_time.seconds += time.monotonic() - since
                     self.idle_time.minutes += now - clock
-                    self.idle_time.by_cause[cause] = self.idle_time.by_cause.get(cause, 0) + now - clock
+                    if now > clock:
+                        self.idle_time.by_cause[cause] = self.idle_time.by_cause.get(cause, 0) + now - clock
             if work:
                 stop.set()
                 try:
