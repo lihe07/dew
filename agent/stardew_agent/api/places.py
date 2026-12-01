@@ -112,14 +112,19 @@ class Places(Api):
 
 
 async def every(ctx: Any) -> list[Place]:
-    return [Place({"name": r["NameOrUniqueName"]}, name=r["NameOrUniqueName"], title=r.get("DisplayName"))
-            for r in await ctx.game.read({"from": "game.locations", "select": ["NameOrUniqueName", "DisplayName"]})]
+    """Every location: the game's list, and the farm's building interiors (cabins, sheds, barns), which it keeps apart."""
+    rows = await ctx.game.read({"from": "game.locations", "select": ["NameOrUniqueName", "DisplayName"]})
+    rows += [{"NameOrUniqueName": r["indoors.Value.NameOrUniqueName"], "DisplayName": r.get("indoors.Value.DisplayName")}
+             for r in await ctx.game.read({"from": "locations['Farm'].buildings", "where": "indoors.Value != null", "select": ["indoors.Value.NameOrUniqueName", "indoors.Value.DisplayName"]}) or []]
+    return [Place({"name": r["NameOrUniqueName"]}, name=r["NameOrUniqueName"], title=r.get("DisplayName")) for r in rows]
 
 
 async def place(ctx: Any, name: Any) -> Place:
     """The place with this game name (case doesn't matter), or else with this title when only one place has it ("Cindersap Forest" is
     Forest); ActionError naming the nearest ones otherwise."""
     known, wanted = await every(ctx), b.text(name, "place")
+    if wanted.lower() in ("home", "house", "farmhouse", "cabin") and (home := await ctx.game.read("player.home")):
+        wanted = home  # a farmhand's home is its cabin, not the host's farmhouse
     titled = [p for p in known if (p.f["title"] or "").lower() == wanted.lower()]
     found = (next((p for p in known if p.f["name"] == wanted), None)
              or next((p for p in known if p.f["name"].lower() == wanted.lower()), None)

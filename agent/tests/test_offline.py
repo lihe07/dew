@@ -41,12 +41,17 @@ def test_places_go_by_loose_names():
         async def read(self, what):
             if what == "location.name":
                 return self.here
+            if isinstance(what, dict) and "buildings" in what["from"]:  # a cabin: the game lists building interiors apart
+                return [{"indoors.Value.NameOrUniqueName": "FarmHouse3c1d", "indoors.Value.DisplayName": "Cabin"}]
+            if what == "player.home":
+                return "FarmHouse3c1d"
             return [{"NameOrUniqueName": "WizardHouse", "DisplayName": "Wizard Tower"}, {"NameOrUniqueName": "WizardHouseBasement", "DisplayName": "Wizard Tower"},
                     {"NameOrUniqueName": "AdventureGuild", "DisplayName": "Adventurer's Guild"}, {"NameOrUniqueName": "Beach", "DisplayName": "Beach"}]
 
     g = Game.__new__(Game)
     g.d = FakeDriver()
-    for loose, name in {"Wizard Tower": "WizardHouse", "AdventurerGuild": "AdventureGuild", "the beach": "Beach", "pierre's": "SeedShop", "Nowhere": "Nowhere"}.items():
+    for loose, name in {"Wizard Tower": "WizardHouse", "AdventurerGuild": "AdventureGuild", "the beach": "Beach", "pierre's": "SeedShop", "Nowhere": "Nowhere",
+                        "home": "FarmHouse3c1d", "FarmHouse": "FarmHouse3c1d", "farmhouse3c1d": "FarmHouse3c1d"}.items():  # a farmhand's home: its cabin
         g.d.here = name
         assert asyncio.run(g.minutes(loose)) is None, loose  # already there, whatever it's called
 

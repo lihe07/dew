@@ -298,10 +298,10 @@ class Agent:
             if self.runner.idle:  # nothing would wake you, so a timer does (the guard keeps the farmer safe meanwhile)
                 self.runner.idle_time.waits += 1
                 try:
-                    clock, place = await self.ctx.game.read(["time.clock", "location.name"])
+                    clock, place, home = await self.ctx.game.read(["time.clock", "location.name", "player.home"])
                 except BridgeError:
-                    clock, place = 0, ""
-                if clock >= BEDTIME_WAIT and place != "FarmHouse" or clock >= BEDTIME_WAIT + 100:
+                    clock, place, home = 0, "", ""
+                if clock >= BEDTIME_WAIT and place != (home or "FarmHouse") or clock >= BEDTIME_WAIT + 100:
                     # an idle hour this late ends in passing out (2am) far from bed: v14 waited from 11:20pm, meaning to sleep
                     return Outcome(f"not waiting: it's {clock // 100 % 12 or 12}:{clock % 100:02d}{'am' if clock >= 2400 else 'pm'}, nothing is running, and at 2am "
                                    "the farmer passes out wherever he is. Run a script now: more work, or sleep() (it walks home first)", ok=False)

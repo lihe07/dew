@@ -331,8 +331,12 @@ class Navigation:
     async def place_name(self, name: str) -> str:
         """The game's name for a location, from a loose spelling like 'AdventurerGuild' or 'pierre's'."""
         rows = await self.read({"from": "game.locations", "select": ["NameOrUniqueName", "DisplayName"]})
+        rows += [{"NameOrUniqueName": r["indoors.Value.NameOrUniqueName"], "DisplayName": r.get("indoors.Value.DisplayName")}
+                 for r in await self.read({"from": "locations['Farm'].buildings", "where": "indoors.Value != null", "select": ["indoors.Value.NameOrUniqueName", "indoors.Value.DisplayName"]}) or []]  # cabins, sheds, barns: the game lists them apart
         key = lambda text: re.sub(r"[^a-z0-9]", "", re.sub(r"^the |'s\b", "", str(text).lower()))
         known = {key(r[f]): r["NameOrUniqueName"] for r in rows for f in ("DisplayName", "NameOrUniqueName") if r.get(f)}
+        if key(name) in ("home", "house", "farmhouse", "cabin", "mycabin"):  # a farmhand's home is its cabin, not the host's house
+            return await self.read("player.home") or "FarmHouse"
         if key(name) in PLACES:  # first: some places share a display name, like the Wizard's tower and its basement
             return PLACES[key(name)]
         if home := re.match(r"(?:the )?(\w+)'s (?:house|home|room|place)$", name.strip().lower()):
