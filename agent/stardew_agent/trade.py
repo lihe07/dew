@@ -278,7 +278,8 @@ class Trade:
         if not await self.read("player.reads_junimo"):
             if "seenJunimoNote" in mail:  # the scroll is read: the Wizard is sent for
                 return ("the bundles are locked until you can read the Junimos' scrolls: the Wizard writes the morning after you read the "
-                        "Crafts Room's scroll; when his letter has come, go to the WizardHouse (Cindersap Forest) and watch his scene")
+                        "Crafts Room's scroll. Read his letter from the mailbox (his tower stays locked until you do), then go to the "
+                        "WizardHouse (Cindersap Forest) and watch his scene")
             return ("the bundles are locked until you can read the Junimos' scrolls: read the one in the Crafts Room "
                     f"(go(\"CommunityCenter\"), then screen.interact({NOTES[1]})), then visit the WizardHouse when his letter comes")
         return None
