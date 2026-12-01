@@ -27,7 +27,7 @@ taken() {  # a sandbox number in use: its game is running (another batch's, say)
   [ -f "$ROOT/.tools/sandbox-$1/pid" ] && kill -0 -- -"$(cat "$ROOT/.tools/sandbox-$1/pid")" 2>/dev/null
 }
 
-id=0
+id=$(( ${FIRST_ID:-1} - 1 ))  # FIRST_ID: start numbering higher, say for a second checkout running beside this one
 for settings in "$@"; do
   id=$((id + 1))
   while taken "$id"; do id=$((id + 1)); done
