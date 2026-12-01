@@ -17,6 +17,10 @@ from .screen import with_menu
 from .where import Area, Thing, Tile, tile
 
 
+EARLY_NIGHT = 1800  # sleep() before this clock time...
+SPARE_ENERGY = 0.25  # ...with this share of max energy left refuses, unless forced
+
+
 class World(Api):
     """What the farmer does in the world: a script calls these as plain functions."""
 
@@ -62,8 +66,14 @@ class World(Api):
         return None
 
     @action
-    async def sleep(self, ctx: Any) -> Any:
-        """Go home to bed: the day ends."""
+    async def sleep(self, ctx: Any, force: Any = False) -> Any:
+        """Go home to bed: the day ends. Before 6pm with energy to spare it refuses (a script that ends with sleep() would end the day
+        whenever its work stops early); force=True goes anyway."""
+        if not force:
+            s = await ctx.game.read({"clock": "time.clock", "energy": "player.energy", "max": "player.max_energy"})
+            if s["clock"] < EARLY_NIGHT and s["energy"] >= SPARE_ENERGY * s["max"]:
+                raise ActionError(f"not sleeping at {s['clock'] // 100}:{s['clock'] % 100:02d} with {int(s['energy'])} energy: that would end the "
+                                  "day with most of it unused. Carry on (fish, forage, clear, greet, cc.give()), or sleep(force=True) if you mean it")
         result = await ctx.game.sleep()
         ctx.finished = True
         return result

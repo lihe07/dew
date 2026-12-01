@@ -95,6 +95,13 @@ def test_place_names_ignore_case_and_a_wrong_one_says_the_nearest(ctx):
 
 
 def test_sleep_and_a_profession_choice_end_the_day_and_raw_input_is_limited(ctx):
+    with pytest.raises(ActionError, match="not sleeping at 9:00 with 200 energy"):  # an early night with energy to spare needs force
+        call(ctx, "sleep")
+    assert not ctx.finished
+    call(ctx, "sleep", force=True)
+    assert ctx.finished
+    ctx.finished = False
+    ctx.game.values.update({"time.clock": 2200})  # late enough
     call(ctx, "sleep")
     assert ctx.finished
     ctx.finished = False

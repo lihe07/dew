@@ -69,11 +69,11 @@ Returns `{"energy": "20 -> 270/270", "from": 1410, "to": 1600}`.
 Raises `ActionFailed` if it couldn't get into the water or got out early, and an `Unreachable` or `Closed` when the spa can't be reached yet. `soak` is let through by the safety even when energy is low, since it cures it (`docs("exceptions#Safety")`).
 
 ## sleep
-`sleep()`
+`sleep(force=False)`
 
 Goes home to bed: the day ends there, at any hour (an early night isn't penalized; the game has no naps, so to pass an hour use `wait`). Nothing after it in the script runs. Then the night's screens (shipping totals, level-ups) run: the planner chooses any profession a level-up offers, and the next morning's report says what the night brought.
 
-Raises `ActionFailed` if the bed couldn't be reached. `sleep` is always allowed by the safety.
+Before 6pm with a quarter or more of your energy left, it refuses with `ActionFailed` (`not sleeping at 7:50 with 254 energy: ...`): a script that ends with `sleep()` would otherwise end the day whenever its work stops early, say when the backpack fills. `sleep(force=True)` goes anyway. Raises `ActionFailed` if the bed couldn't be reached. `sleep` is always allowed by the safety.
 
 ## Getting home
 - From 6pm, the safety estimates the walk home and raises `TimeToGoHome` once when that walk plus 15 minutes no longer fits before midnight. It has `minutes_home` and `minutes_left`. Then `go("Farm")` (always allowed) and `sleep()`.
