@@ -310,6 +310,9 @@ class Trade:
         rows, items = await self.bundles(), await self.inventory()
         if wanted is not None:
             found = next((b for b in rows if b["name"].lower() == wanted.lower()), None)
+            # an item's name, like "Sunfish" (v15 asked for it so): the open, unfinished bundle that takes it
+            takes = [b for b in rows if not b["done"] and any(not i["given"] and i["name"].lower() == wanted.lower() for i in b["items"])]
+            found = found or next((b for b in sorted(takes, key=lambda b: not b["open"])), None)  # an open room's first
             if not found:
                 raise ActionError(unknown("no bundle is called", wanted, {b["name"]: b["name"] for b in rows}))
             if not found["done"] and not found["open"]:

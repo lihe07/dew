@@ -72,6 +72,8 @@ def test_give_says_why_it_cant_start():
     with pytest.raises(ActionError, match="Crafts Room is still locked"):
         asyncio.run(g.give_bundles("construction"))
     assert asyncio.run(g.give_bundles("Spring Foraging"))["note"] == "Spring Foraging is already done"
+    with pytest.raises(ActionError, match="Crafts Room is still locked"):  # an item's name finds its bundle: Wood is Construction's
+        asyncio.run(g.give_bundles("wood"))
     assert asyncio.run(g.give_bundles()) == {"given": [], "count": 0, "completed": [], "rooms_done": 0,
                                              "note": "you carry nothing the open bundles need (cc.missing says what they take)"}
     g.values["inventory"] = [stack("Wood", 99)]  # Construction's room isn't open yet
