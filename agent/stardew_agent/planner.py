@@ -7,6 +7,7 @@ that level-ups offer in the night's screens, since they serve the long-term goal
 from __future__ import annotations
 
 import json
+import traceback
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -30,6 +31,13 @@ NIGHT_OF = "Night of "
 TODAY = "# Today's plan (from the planner, last night)"  # its heading in the morning report
 RECORD = 120_000  # characters of the day's record the planner reads at most; the end of the day is kept
 SAID, RESULT = 1500, 600  # characters kept of each thought or script, and of each thing that came back
+
+
+def failure(ex: Exception) -> str:
+    """What went wrong, and where in our code if it was ours: a gateway error says enough, a bug needs its line."""
+    ours = [f for f in traceback.extract_tb(ex.__traceback__) if "stardew_agent" in f.filename]
+    where = f" (at {ours[-1].filename.rsplit('/', 1)[-1]}:{ours[-1].lineno} in {ours[-1].name})" if ours else ""
+    return f"{type(ex).__name__}: {str(ex)[:200]}{where}"
 
 
 def record(messages: list[dict]) -> str:
@@ -105,7 +113,7 @@ class Planner:
                     return self.diary
             self.show("info", "the planner didn't finish its plan; the agent gets last night's")
         except Exception as ex:  # the gateway may be down; the morning goes on with the old plan
-            self.show("error", f"the planner failed: {str(ex)[:200]}")
+            self.show("error", f"the planner failed: {failure(ex)}")
         del self.messages[before:]  # an unfinished night is left out, so the conversation stays well-formed and small
         return ""
 
@@ -147,11 +155,14 @@ class Planner:
             self.show("notes", *Memory.note(name, args, outcome), outcome.ok)
             return outcome.text
         if name == "web":
+            question = args.get("question")
+            if not isinstance(question, str) or not question.strip():
+                return "web takes a question"
             if not self.research:
                 return "web lookups are off"
-            self.show("agent", "researching", {"question": str(args.get("question", ""))})
-            answer = await self.research.answer(str(args.get("question", "")))
-            self.show("web", answer, {"question": args.get("question")})
+            self.show("agent", "researching", {"question": question})
+            answer = await self.research.answer(question)
+            self.show("web", answer, {"question": question})
             return answer
         return f"no tool {name}"
 

@@ -292,3 +292,11 @@ def test_the_night_is_held_at_its_first_screen_while_the_planner_plans(tmp_path,
     assert order == ["hold", "plan: money 500g -> 500g (+0g); farming level 4 -> 5; the night: shipping earned 300g", "screens"]  # no pause: the screen holds the night
     assert "professions chosen: 1: Tiller" in diary(d)[-1]["summary"]  # the diary ends with what the whole night brought
     assert sent == {"cost_usd": 0.004, "turns": 3, "game_day": 31, "gold_earned": 0, "money": 500, "bundles_done": 3, "cc_rooms_done": 1}
+
+
+def test_the_planners_web_without_a_question_is_told_so(tmp_path):
+    from stardew_agent.planner import Planner
+
+    planner = Planner(None, "m", tmp_path / "planner.json", research=NS(answer=lambda q: None))
+    for args in ({}, {"question": None}, {"question": "  "}):
+        assert asyncio.run(planner._tool("web", args, Memory())) == "web takes a question"
