@@ -33,7 +33,7 @@ class Place(Api):
 
     async def _name(self, ctx: Any) -> str:
         name = b.text(self.ref.get("name"), "place")
-        if not re.fullmatch(r"[\w ]+", name):
+        if not re.fullmatch(r"[\w -]+", name):  # a cabin is FarmHouse<id>, with hyphens
             raise ActionError(f"no place called {name!r}")
         return name
 
@@ -122,9 +122,11 @@ async def every(ctx: Any) -> list[Place]:
 async def place(ctx: Any, name: Any) -> Place:
     """The place with this game name (case doesn't matter), or else with this title when only one place has it ("Cindersap Forest" is
     Forest); ActionError naming the nearest ones otherwise."""
-    known, wanted = await every(ctx), b.text(name, "place")
-    if wanted.lower() in ("home", "house", "farmhouse", "cabin") and (home := await ctx.game.read("player.home")):
-        wanted = home  # a farmhand's home is its cabin, not the host's farmhouse
+    wanted = b.text(name, "place")
+    if wanted.lower() in ("home", "house", "farmhouse", "cabin", "my cabin") and (home := await ctx.game.read("player.home")):
+        # the player's own home, as the game names it: a farmhand's is its cabin (FarmHouse<id>), which isn't always in the lists
+        return Place({"name": home}, name=home, title="Cabin" if home != "FarmHouse" else "Farmhouse")
+    known = await every(ctx)
     titled = [p for p in known if (p.f["title"] or "").lower() == wanted.lower()]
     found = (next((p for p in known if p.f["name"] == wanted), None)
              or next((p for p in known if p.f["name"].lower() == wanted.lower()), None)

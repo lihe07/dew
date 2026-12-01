@@ -99,10 +99,12 @@ class Title:
             farmhands = await self.read({"from": "menu.raw.menuSlots", "select": ["Farmer.Name", "Farmer.isCustomized.Value"]}) or []
             if farmhands and not await self.read("menu.raw.gettingFarmhands"):
                 break
-            if message and not farmhands and not await self.read("menu.raw.gettingFarmhands"):
-                raise ActionError(f"the farm at {where} turned us away: {message}")
+            if message and "wait" not in message.lower() and not farmhands and not await self.read("menu.raw.gettingFarmhands"):
+                raise ActionError(f"the farm at {where} turned us away: {message}")  # "Waiting for the host's event..." only means wait
             await self.step(20)
         if not farmhands:
+            if message:  # still waiting, like on the host's event, when time ran out
+                raise ActionError(f"couldn't join the farm at {where} yet: {message}")
             raise ActionError(f"the farm at {where} has no cabin to join (the host builds cabins at Robin's)")
         mine = next((i for i, f in enumerate(farmhands) if f.get("Farmer.isCustomized.Value") and str(f.get("Farmer.Name", "")).lower() == name.lower()), None)
         free = next((i for i, f in enumerate(farmhands) if not f.get("Farmer.isCustomized.Value")), None)
