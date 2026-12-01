@@ -1,8 +1,11 @@
 """Tests which need neither the game nor a model."""
 
 import asyncio
+import json
 from types import SimpleNamespace as NS
 
+import anthropic
+import httpx
 import pytest
 from stardew_agent.agent import Agent
 from stardew_agent.dataset import Dataset
@@ -108,3 +111,24 @@ def test_a_call_is_priced_by_its_model():
         return [b["cost"] for b in sent if "cost" in b], spent, d.spent
 
     assert asyncio.run(go()) == ([1 + 0.1 + 2, 0], 2 * (1 + 0.1 + 2), 0)
+
+
+def test_a_model_that_takes_no_images_loses_them_and_carries_on():
+    async def go():
+        b = Agent(Context(None), api_key="x", model="m", system="s")
+        b._append("user", [{"type": "tool_result", "tool_use_id": "s", "content": [{"type": "image", "source": {"data": "A"}}, {"type": "text", "text": "the screen now"}]}])
+        calls = []
+
+        async def create(**request):
+            calls.append(json.dumps(request["messages"]))
+            if len(calls) == 1:
+                raise anthropic.BadRequestError("refused", response=httpx.Response(400, request=httpx.Request("POST", "http://x")),
+                                                body={"error": {"type": "unsupported_input_type"}})
+            return NS(content=[NS(type="text", text="ok")], usage=NS(input_tokens=1, output_tokens=1), stop_reason="end_turn")
+        b.client.messages.create = create
+        await b._send()
+        return b, calls
+
+    b, calls = asyncio.run(go())
+    assert len(calls) == 2 and '"image"' in calls[0] and '"image"' not in calls[1] and not b.images
+    assert asyncio.run(b._screenshot({}))[0]["text"].startswith("(no image")

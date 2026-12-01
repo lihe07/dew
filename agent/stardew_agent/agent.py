@@ -48,6 +48,7 @@ SEARCH_DOCS = {"name": "search_docs", "description": "Search all the documentati
 WAIT = {"name": "wait", "description": "Let the script run and end your turn. You're woken when it ends or needs you.", "input_schema": {"type": "object", "properties": {}}}
 TOOLS = [REMEMBER, FORGET, RUN, DROP, QUERY, SCREENSHOT, WEB, DOCS, SEARCH_DOCS, WAIT]
 MAP_RADIUS = 10  # tiles each way in the map at every wake-up
+NO_IMAGES = "(no image: this model can't take images, so screenshots are off; here.map() and here.find() say what's around)"
 
 
 class ModelFailed(Exception):
@@ -84,6 +85,7 @@ class Agent:
         self.effort = "low"  # how hard the agent reasons: low, medium, high, or off (the model's own default is high)
         self.client = anthropic.AsyncAnthropic(api_key=api_key, base_url=GATEWAY, max_retries=4, timeout=180)
         self.is_claude = "claude" in model
+        self.images = True  # whether the model takes images; the first request it refuses for one turns them off
         self._steps: asyncio.Queue[Step] = asyncio.Queue()
         self._wake = asyncio.Event()  # the runner needs the agent
         self._stop = asyncio.Event()  # the director ended the turn
@@ -282,6 +284,9 @@ class Agent:
             parts.append(f"Meanwhile:\n{happened}")
         if why:
             parts.append("Woken because: " + "; ".join(why))
+        if images and not self.images:
+            parts.append(NO_IMAGES)
+            images = []
         return ([{"type": "text", "text": "\n\n".join(parts)}] if parts else []) + [
             {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": i.data}} for i in images]
 
@@ -312,6 +317,8 @@ class Agent:
         return f"Map of {m['location']} around you:\n{m['map']}\n" + (f"Nearby: {nearby}\n" if nearby else "")
 
     async def _screenshot(self, args: dict) -> list[dict]:
+        if not self.images:
+            return [{"type": "text", "text": NO_IMAGES}]
         radius, grid = args.get("radius"), bool(args.get("grid"))
         try:
             image = await Screen().shot(self.ctx, radius, grid)
@@ -377,6 +384,10 @@ class Agent:
                 await asyncio.sleep(5 * 2**attempt)
                 continue
             except anthropic.BadRequestError as ex:
+                if self.images and "unsupported_input_type" in f"{ex} {ex.body}":
+                    self.images = False
+                    self._drop_images()
+                    continue
                 raise ModelFailed(f"the gateway rejected the request: {ex.message[:300]}") from None
             self._count(response, time.monotonic() - started)
             if self.dataset:
@@ -410,6 +421,15 @@ class Agent:
                 b["content"] = [{"type": "text", "text": short}]
             else:
                 b["text"] = short
+
+    def _drop_images(self) -> None:
+        """The model refused an image: every image in the context becomes a note."""
+        for m in self.messages:
+            for b in m["content"] if m["role"] == "user" else []:
+                for c in [b, *(b["content"] if b.get("type") == "tool_result" and isinstance(b["content"], list) else [])]:
+                    if c.get("type") == "image":
+                        c.clear()
+                        c.update(type="text", text=NO_IMAGES)
 
     def _shrink(self) -> None:
         """Keep the context small: old screenshots and stale observations go. Done rarely, since it invalidates the prompt cache."""
