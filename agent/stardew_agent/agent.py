@@ -51,6 +51,7 @@ TOOLS = [REMEMBER, FORGET, RUN, DROP, QUERY, SCREENSHOT, WEB, DOCS, SEARCH_DOCS,
 MAP_RADIUS = 10  # tiles each way in the map at a wake-up in a new place (or the day's first)
 NEAR_RADIUS = 5  # and at a wake-up in the same place as the last full map: a quarter of the tokens
 REFUSED_WAITS = (30, 60, 120)  # seconds waited before asking again when the gateway refuses the account
+BEDTIME_WAIT = 2300  # from this clock time, wait() with nothing running refuses (an hour later, even at home)
 IDLE_WAKE = 45  # real seconds a wait() with nothing running lasts: about an hour of game time at normal speed
 NO_IMAGES = "(no image: this model can't take images, so screenshots are off; here.map() and here.find() say what's around)"
 
@@ -294,6 +295,14 @@ class Agent:
         """Handle run, drop, and wait."""
         if name == "wait":
             if self.runner.idle:  # nothing would wake you, so a timer does (the guard keeps the farmer safe meanwhile)
+                try:
+                    clock, place = await self.ctx.game.read(["time.clock", "location.name"])
+                except BridgeError:
+                    clock, place = 0, ""
+                if clock >= BEDTIME_WAIT and place != "FarmHouse" or clock >= BEDTIME_WAIT + 100:
+                    # an idle hour this late ends in passing out (2am) far from bed: v14 waited from 11:20pm, meaning to sleep
+                    return Outcome(f"not waiting: it's {clock // 100 % 12 or 12}:{clock % 100:02d}{'am' if clock >= 2400 else 'pm'}, nothing is running, and at 2am "
+                                   "the farmer passes out wherever he is. Run a script now: more work, or sleep() (it walks home first)", ok=False)
                 self._alarm = asyncio.get_running_loop().call_later(IDLE_WAKE, self.runner.wake, "an hour went by with nothing running")
                 return Outcome("nothing is running: you'll be woken in about an hour of game time (run a script to act sooner)")
             return Outcome("waiting")
