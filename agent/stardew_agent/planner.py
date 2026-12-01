@@ -12,17 +12,19 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from . import docs
+from . import api, docs
 from .agent import DOCS, FORGET, REMEMBER, SEARCH_DOCS, WEB, ask, marked
 from .memory import Memory, write_atomic
+from .script import Rejected, vet
 from .storage import clean
 from .web import Research
 
-PROMPT = (Path(__file__).parent / "prompts" / "planner.md").read_text()
+PROMPT = (Path(__file__).parent / "prompts" / "planner.md").read_text().replace("{sdk}", api.reference())
 FIRST_DAY = (Path(__file__).parent / "prompts" / "first_day.md").read_text().strip()  # the morning before the planner's first night
-PLAN = {"name": "plan", "description": "Finish the night: the diary of the day, the long-term goals as they stand now (a short document you rewrite each night: what the farm works toward, the progress on each, what's next), and the plan for tomorrow, which the agent reads when it wakes.",
-        "input_schema": {"type": "object", "additionalProperties": False, "required": ["diary", "goals", "tomorrow"], "properties": {
-            "diary": {"type": "string", "maxLength": 1500}, "goals": {"type": "string", "maxLength": 4000}, "tomorrow": {"type": "string", "maxLength": 3000}}}}
+PLAN = {"name": "plan", "description": "Finish the night: the diary of the day, the long-term goals as they stand now (a short document you rewrite each night: what the farm works toward, the progress on each, what's next), the plan for tomorrow, which the agent reads when it wakes, and tomorrow's first script, which the farmer starts at 6am while the agent reads.",
+        "input_schema": {"type": "object", "additionalProperties": False, "required": ["diary", "goals", "tomorrow", "first_script"], "properties": {
+            "diary": {"type": "string", "maxLength": 1500}, "goals": {"type": "string", "maxLength": 4000}, "tomorrow": {"type": "string", "maxLength": 3000},
+            "first_script": {"type": "string", "maxLength": 2500, "description": "Python in the agent's SDK: tomorrow's opening stretch (the chores, then the first errand), so no time is lost while the agent reads"}}}}
 CHOOSE = {"name": "choose", "description": "Choose the profession offered, by its number. It's permanent.",
           "input_schema": {"type": "object", "additionalProperties": False, "required": ["option"], "properties": {"option": {"type": "integer", "enum": [0, 1]}}}}
 TOOLS = [WEB, DOCS, SEARCH_DOCS, REMEMBER, FORGET, PLAN]
@@ -74,6 +76,7 @@ class Planner:
         self.messages: list[dict] = saved.get("messages", [])
         self.goals: str = saved.get("goals", "")
         self.tomorrow: str = saved.get("tomorrow", "")
+        self.first_script: str = saved.get("first_script", "")  # tomorrow's opening script, started at 6am while the agent reads
         self.diary = ""  # tonight's, once the night is planned
         self.used = {"fresh": 0, "cached": 0, "out": 0}  # tonight's tokens: input not cached, input read from the cache, output
 
@@ -141,10 +144,15 @@ class Planner:
 
     async def _tool(self, name: str, args: dict, memory: Memory) -> str:
         if name == "plan":
-            diary, goals, tomorrow = (str(args.get(k, "")).strip() for k in ("diary", "goals", "tomorrow"))
-            if not diary or not goals or not tomorrow:
-                return "plan needs the diary, the goals, and tomorrow's plan"
-            self.diary, self.goals, self.tomorrow = diary, goals, tomorrow
+            diary, goals, tomorrow, first = (str(args.get(k, "")).strip() for k in ("diary", "goals", "tomorrow", "first_script"))
+            if not diary or not goals or not tomorrow or not first:
+                return "plan needs the diary, the goals, tomorrow's plan, and tomorrow's first script"
+            try:
+                vet(first)
+            except Rejected as ex:
+                return f"the first script won't run ({ex}); fix it and call plan again"
+            self.diary, self.goals, self.tomorrow, self.first_script = diary, goals, tomorrow, first
+            self.show("notes", f"planner, first script:\n{first}")
             self.show("notes", f"planner, goals:\n{goals}")
             self.show("notes", f"planner, tomorrow:\n{tomorrow}")
             return "planned"
@@ -187,4 +195,10 @@ class Planner:
         return "\n\n".join(parts)
 
     def save(self) -> None:
-        write_atomic(self.file, json.dumps({"goals": self.goals, "tomorrow": self.tomorrow, "messages": clean(self.messages)}, default=str, ensure_ascii=False))
+        write_atomic(self.file, json.dumps({"goals": self.goals, "tomorrow": self.tomorrow, "first_script": self.first_script, "messages": clean(self.messages)},
+                                           default=str, ensure_ascii=False))
+
+    def take_first_script(self) -> str:
+        """Tomorrow's opening script, once: it's run as the day starts."""
+        first, self.first_script = self.first_script, ""
+        return first

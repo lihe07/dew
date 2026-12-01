@@ -68,3 +68,15 @@ def test_a_wait_with_nothing_running_late_at_night_is_refused(make_agent, monkey
     ctx.game.values.update({"time.clock": 2320, "location.name": "Forest"})  # v14 waited from here, meaning to sleep, and passed out
     asyncio.run(play(b))
     assert "not waiting: it's 11:20pm, nothing is running" in str(sent[1].messages)
+
+
+
+@needs_wasm
+def test_the_planners_first_script_runs_before_the_agent_thinks(make_agent, acts):
+    """The farmer starts the morning on the planner's script at once; the agent's first thought comes while it runs."""
+    from conftest import call
+
+    acts.seconds["water"] = 0.3
+    b, ctx, sent = make_agent([reply(call("wait", id="w"))])
+    asyncio.run(play(b, opening="water()"))
+    assert names(acts)[0] == "water"

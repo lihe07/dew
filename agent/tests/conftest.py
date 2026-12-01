@@ -171,13 +171,13 @@ def last_text(request):
     return "\n".join(c.get("text", "") for c in request.messages[-1]["content"] if c["type"] == "text")
 
 
-async def play(b, prompt="play", steer=None, timeout=3):
+async def play(b, prompt="play", steer=None, timeout=3, opening=""):
     """The agent's turn to its end (out of replies); returns its steps."""
     if steer:
         asyncio.get_running_loop().call_later(steer[0], b.steer, steer[1])
 
     async def steps():
-        return [s async for s in b.think(prompt)]
+        return [s async for s in b.think(prompt, opening)]
 
     return await asyncio.wait_for(steps(), timeout)
 

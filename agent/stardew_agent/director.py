@@ -100,7 +100,13 @@ class Director:
         today = self.ctx.today = await g.read("time.total")
         watch = asyncio.create_task(self.watch(today))
         try:
-            await self.think(f"{report}\n\nStart the farmer on a short first script now (the chores you know); read and plan the rest while it runs.")
+            opening = self.planner.take_first_script() if self.planner else ""
+            if opening:
+                start = (f"{report}\n\nThe planner's first script is already running in slot 1, so the farmer is busy while you read:\n```\n{opening}\n```\n"
+                         "Read the plan, then queue what comes after it (slot 2). Replace it (slot 1) only if it's clearly wrong for today.")
+            else:
+                start = f"{report}\n\nStart the farmer on a short first script now (the chores you know); read and plan the rest while it runs."
+            await self.think(start, opening)
         except AccountRefused:
             raise
         except ModelFailed as ex:
@@ -265,9 +271,9 @@ class Director:
                 break
         self.ctx.last_night = {**result, "chose": "; ".join(chose)} if chose else result
 
-    async def think(self, prompt: str) -> None:
+    async def think(self, prompt: str, opening: str = "") -> None:
         """Let the agent play, showing what it does, until it calls sleep() or the day ends without it."""
-        async for s in self.agent.think(prompt):
+        async for s in self.agent.think(prompt, opening):
             self.show(s.kind, s.text, s.data, s.ok)
             if s.kind == "result" and self.after_result:
                 await self.after_result()

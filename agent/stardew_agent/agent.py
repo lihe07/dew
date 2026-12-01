@@ -156,11 +156,17 @@ class Agent:
         self.stop_reason = reason
         self._stop.set()
 
-    async def think(self, prompt: str) -> AsyncIterator[Step]:
-        """Plan while the runner plays the scripts, until sleep() ends the day or the director stops the turn."""
+    async def think(self, prompt: str, opening: str = "") -> AsyncIterator[Step]:
+        """Plan while the runner plays the scripts, until sleep() ends the day or the director stops the turn. An opening script
+        (the planner's for the morning) starts at once, before the agent's first thought."""
         self.stop_reason = None
         self._stop.clear()
         self.runner.start()
+        if opening:
+            try:
+                await self.runner.run(opening, "the planner's first script", 1)
+            except Rejected as ex:
+                prompt += f"\n\n(The planner's first script couldn't start: {ex}. Start the day yourself.)"
         play = self._play(prompt)
         try:
             async for s in play:

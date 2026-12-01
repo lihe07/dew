@@ -192,7 +192,7 @@ class PlannerClient:
                   usage=NS(input_tokens=10, cache_read_input_tokens=0))
 
 
-PLAN = ("plan", {"diary": "Planted parsnips.", "goals": "Spring Crops bundle", "tomorrow": "plant potatoes"})
+PLAN = ("plan", {"diary": "Planted parsnips.", "goals": "Spring Crops bundle", "tomorrow": "plant potatoes", "first_script": "water()\ngather('crops')"})
 
 
 def test_the_planner_keeps_its_goals_and_conversation_across_nights_unless_one_fails(tmp_path):
@@ -203,6 +203,7 @@ def test_the_planner_keeps_its_goals_and_conversation_across_nights_unless_one_f
     again = Planner(client, "m", tmp_path / "planner.json")
     asyncio.run(again.night("Tue spring 2", "another day", Memory()))
     assert "Spring Crops bundle" in again.morning() and "plant potatoes" in again.morning()
+    assert again.take_first_script() == "water()\ngather('crops')" and again.take_first_script() == ""  # tomorrow's opening, once
     assert len(client.seen[1]) == 5  # the second night sees the first: its opening, the plan call and result, and the close
     opening = client.seen[1][0]["content"][0]["text"]
     assert "Planted parsnips." in opening and "the long record of the day" not in opening  # a past night keeps only its diary
@@ -311,3 +312,12 @@ def test_the_days_record_keeps_a_wake_ups_status_not_its_map():
 
     day = [{"role": "user", "content": [{"type": "text", "text": "Farmer: 9:00am Farm (64,15) energy 200\nBackpack: Hoe\nMap of Farm around you:\n" + "#" * 500}]}]
     assert record(day) == "[Farmer: 9:00am Farm (64,15) energy 200]"
+
+
+def test_a_first_script_that_wont_run_goes_back_to_the_planner(tmp_path):
+    from stardew_agent.planner import Planner
+
+    planner = Planner(None, "m", tmp_path / "planner.json")
+    said = asyncio.run(planner._tool("plan", {**PLAN[1], "first_script": "water(\n"}, Memory()))
+    assert "won't run" in said and planner.first_script == ""
+    assert asyncio.run(planner._tool("plan", PLAN[1], Memory())) == "planned" and planner.first_script
