@@ -1,0 +1,23 @@
+# v17-printwakes: as v17-notify, but print() wakes the agent at once (the old fluency). Ten days, beside v17-notify.
+new = "qwen17printwakes"
+days = 10
+budget = 0.6
+print-wakes = true
+model = "qwen3.7-flash"
+effort = "medium"
+planner-model = "deepseek-v4.1-flash-1017"
+planner-effort = "medium"
+web-model = "hy4-flash"
+version = "v17-printwakes"
+parent = "v16-qwen"
+note = "print wakes the agent; clearing pace"
+
+[prices]
+"inkling-2-mini" = [0.06, 0.012, 0.06, 0.24]
+"muse-ember-1.0" = [0.10, 0.004, 0.10, 0.50]
+"qwen3.7-flash" = [0.03, 0.006, 0.03, 0.13]
+"nemotron-3.5-lightning" = [0.05125, 0.025625, 0.05125, 0.17]
+"deepseek-v4.1-flash-1017" = [0.04368, 0.0024, 0.04368, 0.7]
+"hy4-flash" = [0.07, 0.003, 0.07, 0.281]
+"gemini-4-hydrogen" = [1.5, 0.075, 1.5, 7.5]
+"gemini-4-neon" = [2.52, 0.126, 2.52, 12.6]
