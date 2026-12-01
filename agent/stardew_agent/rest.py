@@ -61,7 +61,9 @@ class Rest:
                     break
             else:
                 raise ActionError("couldn't get the sleep prompt at the bed")
+            at = await self.read("time.text")  # once it's said yes, the night may already be over when we look
             await self.dialogue(0)
+            return {"went_to_bed": at}
         return {"went_to_bed": await self.read("time.text")}
 
     async def finish_night(self, day: int | None = None, hold: bool = False) -> dict:
