@@ -190,3 +190,42 @@ def test_the_wake_up_map_is_full_in_a_new_place_and_near_in_the_same_one(monkeyp
     b.reset()  # a new day starts with the full map
     asyncio.run(b._map())
     assert radii == [10, 5, 10, 5, 10, 10]
+
+
+def test_a_refused_account_stops_the_run_instead_of_crashing(tmp_path, monkeypatch):
+    from stardew_agent.agent import AccountRefused
+    from stardew_agent.director import Director
+
+    from stardew_agent import agent
+
+    async def go():
+        b = Agent(Context(None), api_key="x", model="m", system="s")
+        tries = []
+
+        async def create(**request):
+            tries.append(1)
+            raise anthropic.AuthenticationError("needs Respan credits", response=httpx.Response(401, request=httpx.Request("POST", "http://x")),
+                                                body={"error": {"type": "activation_required"}})
+        b.client.messages.create = create
+        monkeypatch.setattr(agent, "REFUSED_WAITS", (0, 0, 0))
+        try:
+            await b._send()
+        except AccountRefused as ex:
+            refused = str(ex)
+        assert len(tries) == 4  # asked again three times first: it has been momentary
+        shown, days = [], []
+        d = Director.__new__(Director)
+        d.show = lambda kind, text, *a: shown.append((kind, text))
+
+        async def night_screens():
+            pass
+
+        async def day():
+            days.append(1)
+            raise AccountRefused("the gateway refused the account: needs Respan credits")
+        d.night_screens, d.day = night_screens, day
+        await d.play(5)
+        return refused, shown, days
+
+    refused, shown, days = asyncio.run(go())
+    assert "needs Respan credits" in refused and days == [1] and shown == [("error", "stopping: the gateway refused the account: needs Respan credits")]

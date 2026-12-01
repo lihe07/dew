@@ -49,6 +49,7 @@ WAIT = {"name": "wait", "description": "Let the script run and end your turn. Yo
 TOOLS = [REMEMBER, FORGET, RUN, DROP, QUERY, SCREENSHOT, WEB, DOCS, SEARCH_DOCS, WAIT]
 MAP_RADIUS = 10  # tiles each way in the map at a wake-up in a new place (or the day's first)
 NEAR_RADIUS = 5  # and at a wake-up in the same place as the last full map: a quarter of the tokens
+REFUSED_WAITS = (30, 60, 120)  # seconds waited before asking again when the gateway refuses the account
 IDLE_WAKE = 45  # real seconds a wait() with nothing running lasts: about an hour of game time at normal speed
 NO_IMAGES = "(no image: this model can't take images, so screenshots are off; here.map() and here.find() say what's around)"
 
@@ -64,6 +65,10 @@ def marked(messages: list[dict]) -> list[dict]:
 
 class ModelFailed(Exception):
     """The model can't go on: the gateway rejected the request, or the model kept returning nothing."""
+
+
+class AccountRefused(ModelFailed):
+    """The gateway refused the account itself (no credits, a bad key, no access to the model): no later day would go better."""
 
 
 
@@ -393,8 +398,11 @@ class Agent:
         self.usage.seconds += seconds
 
     async def _send(self) -> Any:
+        """One model call, tried again as each failure allows: rate limits back off, a refused account waits a few minutes (it has
+        been momentary), images go when the model refuses them, and an empty reply is asked again."""
         started = time.monotonic()
-        for attempt in range(4):
+        limited = refused = empty = 0
+        while True:
             request = dict(
                 model=self.model, max_tokens=6000, tools=TOOLS, messages=marked(self.messages),
                 system=[{"type": "text", "text": self.system, "cache_control": {"type": "ephemeral"}}],
@@ -405,7 +413,16 @@ class Agent:
             try:
                 response = await self.client.messages.create(**request)
             except anthropic.RateLimitError:
-                await asyncio.sleep(5 * 2**attempt)
+                limited += 1
+                if limited > 4:
+                    raise ModelFailed("the gateway kept limiting the rate of requests") from None
+                await asyncio.sleep(5 * 2**limited)
+                continue
+            except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as ex:
+                refused += 1
+                if refused > len(REFUSED_WAITS):
+                    raise AccountRefused(f"the gateway refused the account: {ex.message[:300]}") from None
+                await asyncio.sleep(REFUSED_WAITS[refused - 1])
                 continue
             except anthropic.BadRequestError as ex:
                 if self.images and "unsupported_input_type" in f"{ex} {ex.body}":
@@ -418,7 +435,9 @@ class Agent:
                 self.dataset.call(self.custom_id or "unknown", request, response, sent, time.time())
             if response.content:
                 return response
-        raise ModelFailed("the model kept returning nothing")
+            empty += 1
+            if empty >= 4:
+                raise ModelFailed("the model kept returning nothing")
 
     def _trim(self) -> None:
         """Cut what has gone stale, all at once when there's enough of it: every observation but the latest down to its status

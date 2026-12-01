@@ -10,7 +10,7 @@ import json
 from collections.abc import Awaitable, Callable
 
 from . import look
-from .agent import Agent, ModelFailed
+from .agent import AccountRefused, Agent, ModelFailed
 from .dataset import Dataset
 from .driver import BridgeError, HumanControl
 from .game import ActionError, Game
@@ -73,7 +73,11 @@ class Director:
         await self.night_screens()  # a run stopped partway through a night finishes it first
         played = 0
         while not days or played < days:
-            await self.day()
+            try:
+                await self.day()
+            except AccountRefused as ex:  # every later call would be refused too: stop here, saying why
+                self.show("error", f"stopping: {ex}")
+                return
             played += 1
             if budget and self.dataset and self.dataset.total > budget:
                 self.show("info", f"stopping: ${self.dataset.total:.4f} spent, over the budget of ${budget}")
@@ -97,6 +101,8 @@ class Director:
         watch = asyncio.create_task(self.watch(today))
         try:
             await self.think(f"{report}\n\nStart the farmer on a short first script now (the chores you know); read and plan the rest while it runs.")
+        except AccountRefused:
+            raise
         except ModelFailed as ex:
             self.show("error", f"the agent stopped: {ex}")
         except HumanControl:
