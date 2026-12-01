@@ -19,7 +19,7 @@ from .memory import Memory
 from .planner import Planner, record
 from .script import Context
 from .storage import SEASONS, SaveData, day_key
-from .trade import rooms_done
+from .trade import coverable, rooms_done, wants
 
 
 class Director:
@@ -158,12 +158,34 @@ class Director:
                          f"\ninventory:\n{render(await look.items(g), 1)}\nfriendships:\n{render(await look.people(g), 1)}")
         except BridgeError as ex:
             parts.append(f"(the farmer's state couldn't be read: {ex})")
+        try:
+            parts.append(await self.community_center())
+        except BridgeError as ex:
+            parts.append(f"(the Community Center couldn't be read: {ex})")
         self.show("info", "the planner is planning tomorrow")
         diary = await self.planner.night(date, "\n\n".join(parts), self.ctx.memory)
         u = self.planner.used
         tokens = u["fresh"] + u["cached"]
         self.show("info", f"the planner used {tokens:,} tokens in ({u['cached'] / max(1, tokens):.0%} cached), {u['out']:,} out")
         return diary
+
+    async def community_center(self) -> str:
+        """The race, for the planner: whether bundles can be handed in, and if not what opens them; each unfinished bundle's
+        remaining needs, and which of them the backpack already holds (cc.give() hands those in)."""
+        g = self.game
+        rows, items, closed = await g.bundles(), await g.inventory(), await g.cc_closed()
+        lines = [f"# The Community Center (the race: every bundle done, in as few days as possible)",
+                 f"{sum(b['done'] for b in rows)} of {len(rows)} bundles done, {rooms_done(rows)} of 6 rooms.",
+                 f"Closed: {closed}." if closed else "Open: cc.give() hands in what the backpack holds."]
+        for b in rows:
+            if b["done"]:
+                continue
+            given = sum(i["given"] for i in b["items"])
+            needs = [wants(i) for i in b["items"] if not i["given"]]
+            held = [wants(i) for i in coverable(b, items)]
+            lines.append(f"- {b['room']} / {b['name']}: {max(0, b['slots'] - given)} more of: {', '.join(needs)}"
+                         + (f"; in the backpack now: {', '.join(held)}" if held else ""))
+        return "\n".join(lines)
 
     async def send_metrics(self, start: dict, now: dict | None) -> None:
         """The day's numbers for the dataset: what it cost (every model call: the agent's, the planner's, the web helper's), gold,

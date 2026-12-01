@@ -126,3 +126,29 @@ def test_a_bundle_takes_stacks_until_done_or_nothing_more_fits():
     asyncio.run(g._fill(dict(g.bundle, items=[dict(n) for n in g.bundle["items"]]), out := {"given": [], "completed": []}))
     assert out == {"given": ["Leek -> Spring Foraging", "Daffodil -> Spring Foraging"], "completed": ["Spring Foraging"]}  # two of three finish it
     assert g.clicks == ["Spring Foraging"]  # the finished page closes itself
+
+
+def test_the_planner_reads_what_each_unfinished_bundle_still_takes_and_what_the_backpack_holds():
+    import asyncio
+
+    from stardew_agent.director import Director
+
+    def it(n, g=False):
+        return {"name": n, "count": 1, "quality": 0, "given": g}
+
+    class G:
+        async def bundles(self):
+            return [{"area": 1, "room": "Crafts Room", "name": "Spring Foraging", "done": False, "slots": 4, "open": True,
+                     "items": [it("Wild Horseradish", True), it("Daffodil"), it("Leek"), it("Dandelion", True)]}]
+
+        async def inventory(self):
+            return [{"name": "Leek", "stack": 2, "quality": 0}]
+
+        async def cc_closed(self):
+            return "the Community Center is still locked"
+
+    d = Director.__new__(Director)
+    d.game = G()
+    text = asyncio.run(d.community_center())
+    assert "Closed: the Community Center is still locked." in text
+    assert "- Crafts Room / Spring Foraging: 2 more of: Daffodil, Leek; in the backpack now: Leek" in text
