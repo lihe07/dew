@@ -6,7 +6,7 @@ import inspect
 from types import SimpleNamespace as NS
 
 import pytest
-from stardew_agent import api, wasm_host
+from stardew_agent import api, dataset, wasm_host
 from stardew_agent.api.base import Api
 from stardew_agent.agent import Agent
 from stardew_agent.game import ActionError
@@ -47,6 +47,12 @@ class FakeGame:
 
     def drain_journal(self):
         return []
+
+
+@pytest.fixture(autouse=True)
+def uploads_try_once(monkeypatch):
+    """No test has a dataset server: an upload gives up at once rather than backing off (the retry test sets its own)."""
+    monkeypatch.setattr(dataset, "RETRIES", 1)
 
 
 @pytest.fixture

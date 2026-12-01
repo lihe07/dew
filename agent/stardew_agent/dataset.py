@@ -14,6 +14,7 @@ from typing import Any
 import httpx
 
 AGENT = "stardew"
+RETRIES = 4  # tries of an upload the server refuses for a moment: about 35s of backing off in all
 
 
 def git_version(root: Path) -> str:
@@ -48,11 +49,17 @@ class Dataset:
 
     def _post(self, path: str, body: dict) -> None:
         async def send() -> None:
-            try:
-                r = await self.http.post(path, content=json.dumps({"agent": AGENT, **body}, default=str))
-                error = f"{r.status_code} {r.text[:200]}" if r.is_error else ""
-            except httpx.HTTPError as ex:
-                error = str(ex) or type(ex).__name__
+            content = json.dumps({"agent": AGENT, **body}, default=str)
+            for attempt in range(RETRIES):  # the server going away for a moment (a 5xx, a dropped connection) is tried again
+                try:
+                    r = await self.http.post(path, content=content)
+                    error = f"{r.status_code} {r.text[:200]}" if r.is_error else ""
+                    again = r.status_code >= 500
+                except httpx.HTTPError as ex:
+                    error, again = str(ex) or type(ex).__name__, True
+                if not error or not again:
+                    break
+                await asyncio.sleep(2 ** attempt * 5)
             if error:
                 self.failed, self.last_error = self.failed + 1, f"{path}: {error}"
         task = asyncio.create_task(send())

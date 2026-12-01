@@ -143,3 +143,28 @@ def test_requests_mark_the_newest_block_for_caching_and_leave_the_conversation_a
     assert sent[-1]["content"][-1] == {"type": "text", "text": "d", "cache_control": {"type": "ephemeral"}}
     assert sent[:2] == stored[:2] and "cache_control" not in json.dumps(stored)  # one marker, on the request only
     assert marked([]) == []
+
+
+def test_an_upload_is_tried_again_while_the_server_is_down_for_a_moment(monkeypatch):
+    import stardew_agent.dataset as ds
+
+    async def go():
+        monkeypatch.setattr(ds, "RETRIES", 4)
+        real = asyncio.sleep
+        monkeypatch.setattr(ds.asyncio, "sleep", lambda s: real(0))  # no backing off in the test
+        answers = [503, 503, 200, 422]
+        d = Dataset("http://localhost:9", "x", "v1")
+        await asyncio.wait(list(d._pending))  # the version's upload: refused for good, 422 isn't tried again
+        tried = []
+
+        async def post(path, content):
+            tried.append(path)
+            return httpx.Response(answers.pop(0), text="busy", request=httpx.Request("POST", "http://x"))
+        d.http.post = post
+        d.metric("money", 5)
+        d.metric("money", 6)
+        await d.close()
+        return tried, d.failed
+
+    tried, failed = asyncio.run(go())
+    assert tried == ["metrics"] * 4 and failed == 2  # the first metric got through on its third try; the version's and the 422 didn't
