@@ -23,6 +23,7 @@ class FakeGame:
                        "state": {"world": True}, "time.weekday": "Mon", "time.season": "spring", "time.day": 3, "time.text": "9:00 am", "player.tile": [1, 2], **(values or {})}
         self.values.setdefault("time", {"clock": self.values["time.clock"], "text": "9:00 am", "weather": "Sun", "weekday": "Mon", "season": "spring", "day": 3})
         self.d, self.released = NS(on_journal=[]), False
+        self.until_hook = None  # no `with until(...)` block open
 
     async def read(self, what):
         if isinstance(what, dict) and "from" in what:
@@ -32,6 +33,10 @@ class FakeGame:
         if isinstance(what, dict):
             return {k: self.values.get(v) for k, v in what.items()}
         return self.values.get(what)
+
+    async def checkpoint(self):
+        if self.until_hook:
+            await self.until_hook()
 
     async def inventory(self):
         return self.values.get("inventory", [])
@@ -71,6 +76,7 @@ def acts(monkeypatch):
                 check(name)
             acts.log.append((name, ({"of": me.ref["name"]} if "name" in me.ref else {}) | {k: shown(v) for k, v in list(bound.arguments.items())[2:]}))
             await asyncio.sleep(acts.seconds.get(name, 0.01))
+            await ctx.game.checkpoint()  # a safe point, as a real action has between its units of work
             if name in acts.errors:
                 raise ActionError(acts.errors[name])
             return acts.data.get(name)

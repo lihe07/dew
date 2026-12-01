@@ -93,8 +93,17 @@ class Cutscene(Happened):
     pass
 
 
+class UntilReached(Surprise):
+    """A `with until(...)` block's condition came true: the action stopped at a safe point, and the block is left (its with catches this)."""
+
+    fields = ("block", "why")
+
+
+UNTIL_FIELDS = ("time", "minutes", "have", "got", "energy", "health", "free", "money")
+
+
 EXCEPTIONS: dict[str, type[Exception]] = {c.__name__: c for c in (Surprise, ActionFailed, Unreachable, NotEnough, Closed, Unsure, Danger, LowHealth, LowEnergy, Stuck, TimeToGoHome,
-                                                                   Happened, Question, Cutscene)}
+                                                                   Happened, Question, Cutscene, UntilReached)}
 REPLY_ERRORS = {**EXCEPTIONS, "TypeError": TypeError, "ValueError": ValueError}
 
 
@@ -349,6 +358,27 @@ def namespace(channel: Channel, api: dict) -> dict[str, Any]:
         """print: a note to the agent, read at its next wake-up."""
         channel.send({"log": str(sep).join(str(p) for p in parts)})
 
+    class until:  # noqa: N801 (used as `with until(...)`)
+        """with until(time="5:00 pm", have={"Wood": 50}, energy=60, ...): stop what's inside once any condition is true (at the running
+        action's next safe point), and go on after the block. time (a clock time), minutes (game minutes since the block began), have
+        ({item: count} held), got ({item: count} gained in the block), energy/health (fallen to), free (free slots left), money (gold)."""
+
+        def __init__(self, **conditions: Any):
+            if not conditions or set(conditions) - set(UNTIL_FIELDS):
+                raise TypeError(f"until takes some of {', '.join(UNTIL_FIELDS)}; not {', '.join(set(conditions) - set(UNTIL_FIELDS)) or 'nothing'}")
+            self.conditions, self.block = conditions, None
+
+        def __enter__(self) -> "until":
+            self.block = channel.call("until.enter", None, (), self.conditions)
+            return self
+
+        def __exit__(self, kind: Any, error: Any, trace: Any) -> bool:
+            channel.call("until.exit", None, (self.block,), {})
+            return isinstance(error, UntilReached) and error.block == self.block  # only its own: an outer block's goes on out
+
+        def __repr__(self) -> str:
+            return "until(" + ", ".join(f"{k}={v!r}" for k, v in self.conditions.items()) + ")"
+
     def notify_(*parts: Any, sep: str = " ") -> None:
         """notify: wake the agent now with this, while the script goes on (for a finding worth deciding on)."""
         channel.send({"log": str(sep).join(str(p) for p in parts), "notify": True})
@@ -371,7 +401,7 @@ def namespace(channel: Channel, api: dict) -> dict[str, Any]:
         instance = made[name]()
         type(instance)._var = var
         globals_[var] = instance
-    globals_.update({"Tile": Tile, "Area": Area, "print": print_, "notify": notify_, "help": help_, **EXCEPTIONS})
+    globals_.update({"Tile": Tile, "Area": Area, "print": print_, "notify": notify_, "until": until, "help": help_, **EXCEPTIONS})
     return globals_
 
 

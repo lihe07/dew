@@ -18,13 +18,14 @@ from typing import Any
 
 from . import api, combat, wasm_host
 from .api.base import Api, record
-from .common import Outcome
+from .api import base as api_base
+from .common import Outcome, UntilStop
 from .driver import BridgeError, Disconnected, HumanControl
 from .game import ActionError, Game, Interrupted
 from .memory import Memory
 from .display import action_lines
 from .look import STATUS, Image, minutes, news, render, status, until_2am
-from .sandbox_child import ActionFailed, Closed, Cutscene, LowEnergy, LowHealth, NotEnough, Question, Surprise, TimeToGoHome, Unreachable, Unsure
+from .sandbox_child import UNTIL_FIELDS, ActionFailed, Closed, Cutscene, LowEnergy, LowHealth, NotEnough, Question, Surprise, TimeToGoHome, Unreachable, UntilReached, Unsure
 
 SURE = 0.6  # the judge's least confidence for an answer to count
 MAX_MESSAGE = 1 << 20  # bytes in one message from a script
@@ -230,6 +231,7 @@ class Script:
     done: asyncio.Event = field(default_factory=asyncio.Event)
     query: bool = False  # a read-only script beside the running one: its prints are its answer
     output: list[str] = field(default_factory=list)
+    untils: list[dict] = field(default_factory=list)  # its open `with until(...)` blocks, outermost first: block, conditions, start
 
     def stop(self, why: str) -> Stopped:
         """Mark it stopped on purpose; returns the Stopped to raise."""
@@ -495,6 +497,11 @@ class Runner:
         name, args, kwargs = message["call"], message.get("args") or [], message.get("kwargs") or {}
         if script.stopped:  # a stale script gets nothing more done
             raise Stopped(script.stopped)
+        if name == "until.enter":
+            return await self._until_enter(script, kwargs)
+        if name == "until.exit":
+            script.untils = [u for u in script.untils if u["block"] != (args[0] if args else None)]
+            return None
         kind, cls, fn = api.lookup(name)
         if script.query and (kind in ("action", "setting") or name == "Screen.shot"):
             raise TypeError(f"a query only looks: {name} isn't allowed; use run to act" + (", or the screenshot tool" if name == "Screen.shot" else ""))
@@ -523,6 +530,67 @@ class Runner:
             self._note("screenshot taken")
             return "(the agent sees the screenshot when next woken)"
         return value
+
+    async def _until_enter(self, script: Script, conditions: dict) -> int:
+        """A `with until(...)` block begins: check its conditions, and note where it starts (for minutes and got). Returns its number."""
+        for key, value in conditions.items():
+            if key == "time":
+                conditions[key] = api_base.until(value)  # HHMM; a TypeError for the script if it isn't a time
+            elif key in ("have", "got"):
+                if not (isinstance(value, dict) and value and all(isinstance(k, str) and isinstance(n, int) and n > 0 for k, n in value.items())):
+                    raise TypeError(f'until\'s {key} is how many of each item, like {{"Wood": 50}}')
+            elif not isinstance(value, (int, float)) or isinstance(value, bool) or value < 0:
+                raise TypeError(f"until's {key} is a number, not {value!r}")
+        self._blocks = getattr(self, "_blocks", 0) + 1
+        start = await self._until_state(conditions)
+        script.untils.append({"block": self._blocks, "conditions": conditions, "start": start})
+        return self._blocks
+
+    async def _until_state(self, conditions: dict) -> dict:
+        """What the open blocks' conditions need, in one read: the clock, energy, health, free slots, gold, and the backpack's counts."""
+        s = await self.ctx.game.read({"clock": "time.clock", "energy": "player.energy", "health": "player.health",
+                                      "free": "player.free_slots", "money": "player.money"})
+        s["minutes"] = s["clock"] // 100 * 60 + s["clock"] % 100
+        if any(k in conditions for k in ("have", "got")):
+            s["items"] = {}
+            for i in await self.ctx.game.inventory():
+                s["items"][i["name"]] = s["items"].get(i["name"], 0) + (i.get("stack") or 1)
+        return s
+
+    async def _until_hit(self, script: Script) -> tuple[int, str] | None:
+        """The outermost open block whose condition is true now (so leaving it leaves those inside too), and why; or None."""
+        if not script.untils:
+            return None
+        wanted: dict = {}
+        for u in script.untils:
+            wanted |= u["conditions"]
+        now = await self._until_state(wanted)
+        for u in script.untils:
+            for key, want in u["conditions"].items():
+                why = None
+                if key == "time" and now["clock"] >= want:
+                    why = f"{want // 100 % 12 or 12}:{want % 100:02d} {'pm' if 1200 <= want < 2400 else 'am'} reached"
+                elif key == "minutes" and now["minutes"] - u["start"]["minutes"] >= want:
+                    why = f"{want} minutes passed"
+                elif key in ("energy", "health") and now[key] <= want:
+                    why = f"{key} {int(now[key])} (at most {want})"
+                elif key == "free" and now["free"] <= want:
+                    why = f"{now['free']} free slots left"
+                elif key == "money" and now["money"] >= want:
+                    why = f"{now['money']}g"
+                elif key == "have" and all(now["items"].get(k, 0) >= n for k, n in want.items()):
+                    why = "holding " + ", ".join(f"{k} {now['items'].get(k, 0)}" for k in want)
+                elif key == "got" and all(now["items"].get(k, 0) - u["start"].get("items", {}).get(k, 0) >= n for k, n in want.items()):
+                    why = "got " + ", ".join(f"{k} {now['items'].get(k, 0) - u['start'].get('items', {}).get(k, 0)}" for k in want)
+                if why:
+                    return u["block"], why
+        return None
+
+    async def _until_stop(self, script: Script) -> None:
+        """An action's safe point: stop it (UntilStop) if a block's condition is true."""
+        if hit := await self._until_hit(script):
+            self._note(f"until {hit[1]}: the running action stops here, and the block ends")
+            raise UntilStop(*hit)
 
     async def _check(self, situation: Any) -> bool:
         if not isinstance(situation, str):
@@ -630,11 +698,15 @@ class Runner:
         async with self._lock:
             if script.stopped:
                 raise Stopped(script.stopped)
+            if hit := await self._until_hit(script):  # an open block's condition is already true: the action doesn't start
+                self._note(f"until {hit[1]}: the block ends before {name}")
+                raise UntilReached(*hit)
             self._overtime(script)
             if hit := await self._danger(name, given):
                 raise hit
             self.count += 1
             job = self.current = Job(self.count, name, given, time.monotonic())
+            self.ctx.game.until_hook = (lambda: self._until_stop(script)) if script.untils else None
             self._owner = script
             self.emit(Step("call", job.label, data={"name": name, "args": given, "line": script.line}))
             self._cancel = None
@@ -654,9 +726,9 @@ class Runner:
             except BaseException:
                 self._job.cancel()  # and let it wind down, so it never runs beside the next action
                 await asyncio.wait({self._job}, timeout=5)
-                self.current = self._owner = None
+                self.current = self._owner = self.ctx.game.until_hook = None
                 raise
-            self.current = self._owner = None
+            self.current = self._owner = self.ctx.game.until_hook = None
             if self._job.cancelled():
                 await self.ctx.game.release()
                 raised = self._cancel or Stopped("stopped")
@@ -695,6 +767,8 @@ class Runner:
             text = render(value) if value not in (None, {}, []) else "done"
         except (HumanControl, Disconnected):
             raise
+        except UntilStop as ex:  # stopped cleanly at a safe point: the script leaves the block
+            text, raised = f"stopped: {ex}", UntilReached(ex.block, ex.why)
         except Interrupted as ex:
             text, raised = f"INTERRUPTED: {ex}", interruption(str(ex), await g.read("menu.choices"))
         except (ActionError, BridgeError) as ex:
@@ -711,7 +785,7 @@ class Runner:
             parts.append(happened)
         parts.append(await status(g))
         shown = {"value": value, "journal": entries, "error": text.removeprefix("ERROR: ") if raised else None, "status": await g.read(STATUS)}
-        return Outcome("\n".join(parts), ok=raised is None, shown=shown), value, raised
+        return Outcome("\n".join(parts), ok=raised is None or isinstance(raised, UntilReached), shown=shown), value, raised
 
     def _overtime(self, script: Script) -> bool:
         """Past the script's real-time limit, even in the middle of an action: it's ended, and says so. Raises Stopped before an action."""

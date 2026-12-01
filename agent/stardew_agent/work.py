@@ -222,10 +222,6 @@ class Paced(Full):
     """Clearing the farm stopped to keep energy for the rest of the day."""
 
 
-class Enough(Full):
-    """The backpack holds what gather's until asked for."""
-
-
 PACE = 0.5  # clearing on the farm keeps this share of max energy, times the share of the day (6am to midnight) left
 
 
@@ -246,13 +242,12 @@ async def take_tool(g: Game, name: str) -> None:
         await g.hold_tool("weapon")
 
 
-async def gather(g: Game, targets: set[str] | list[Tile], area: list[int] | None = None, tool: str | None = None,
-                 until: dict[str, int] | None = None) -> dict:
+async def gather(g: Game, targets: set[str] | list[Tile], area: list[int] | None = None, tool: str | None = None) -> dict:
     """Take, break, cut, dig or collect every target: kinds (from KINDS, groups opened) here or inside an area, or these tiles.
     Nearest first through the visitor; each gets the tool what's on it needs (tool overrides; a tile with nothing known on it gets
     one swing of the tool). Then what the targets dropped is picked up. Returns {"done", "got": {item: count}}, plus "left" and
     "why_left" for what's still there: out of reach, too big for your tools, or no room in the backpack. What each target drops is
-    picked up as it goes; with until ({"Wood": 50}), it stops once the backpack holds that many of each."""
+    picked up as it goes, so a gather stopped early (`with until(...)`, low energy) keeps what it broke."""
     await g.ready()
     before = _stacks(await g.inventory())
     listed = None if isinstance(targets, set) else list(dict.fromkeys(tuple(t) for t in targets))
@@ -266,21 +261,14 @@ async def gather(g: Game, targets: set[str] | list[Tile], area: list[int] | None
     weak: set[Tile] = set()  # big debris the tools can't break yet
     full, done = False, 0
     paced = None  # why clearing stopped early, to keep energy for the rest of the day
-    enough = False  # the backpack holds what until asked for
-    wants = {k.lower(): n for k, n in (until or {}).items()}
 
     async def collect(tile: Tile, kind: str) -> None:
         """Pick up what this target dropped, before the next (a stopped script or a long gather left drops behind); then check until."""
-        nonlocal full, enough
+        nonlocal full
         reach = 6 if kind in ("trees", "stumps", "logs") else 2
         if await pickup(g, [tile[0] - reach, tile[1] - reach, tile[0] + reach, tile[1] + reach]):
             full = True
             raise Full("the backpack is full")
-        if wants:
-            have = {k.lower(): n for k, n in _stacks(await g.inventory()).items()}
-            if all(have.get(k, 0) >= n for k, n in wants.items()):
-                enough = True
-                raise Enough("the backpack holds what until asked for")
     farm = await g.read("location.name") == "Farm"
 
     async def todo() -> list[Tile]:
@@ -367,8 +355,8 @@ async def gather(g: Game, targets: set[str] | list[Tile], area: list[int] | None
             if "debris is in the way" not in " ".join(visit.skipped.values()) or not await cut_through(g, [list(t) for t in visit.skipped]):
                 break
     await g.step(20)
-    if paced or enough:
-        full = False  # these stop like Full, but the backpack has room for the drops
+    if paced:
+        full = False  # Paced stops like Full, but the backpack has room for the drops
     if touched and not full:
         xs, ys = [t[0] for t in touched], [t[1] for t in touched]
         reach = 8 if wanted & {"trees", "stumps", "logs"} else 3  # trees scatter wood where they fall
@@ -380,9 +368,7 @@ async def gather(g: Game, targets: set[str] | list[Tile], area: list[int] | None
     left = sorted({*await todo(), *weak} - swung)
     if left:
         why = [w for w in dict.fromkeys((visit.skipped if visit else {}).values())]
-        if enough:
-            why.insert(0, f"stopped at what until asked for ({', '.join(f'{k} {n}' for k, n in (until or {}).items())})")
-        elif paced:
+        if paced:
             why.insert(0, paced)
         elif full:
             why.insert(0, "the backpack is full")
@@ -494,6 +480,8 @@ async def fish(g: Game, casts: int, at: Tile | None = None) -> dict:
     result: dict[str, Any] = {"spot": list(me), "casts": 0, "caught": 0, "got_away": 0}
 
     for _ in range(casts):
+        if result["casts"]:
+            await g.checkpoint()  # between casts: a `with until(...)` block may end here
         await g.ready()
         energy, slots = await g.read(["player.energy", "player.free_slots"])
         if energy < 10:

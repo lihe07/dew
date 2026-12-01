@@ -57,10 +57,9 @@ def test_each_method_calls_its_skill(ctx):
         ("go", ["Beach"], {}, None, ("go", "Beach")), ("go", [(3, 4)], {}, None, ("go", (3, 4))),
         ("go", [Tile(x=3, y=4, place="Town")], {}, None, ("go", ("Town", (3, 4)))),  # a tile elsewhere: there first
         ("go", [Person({"name": "Abigail"})], {}, None, ("go", "Abigail", True)),  # a person is followed
-        ("gather", ["rocks"], {}, None, ("work.gather", {"stone", "ore", "gems"}, None, None, None)),  # a group stands for its kinds
-        ("gather", [["weeds", "twigs"]], {"where": Area(x1=0, y1=0, x2=4, y2=4)}, None, ("work.gather", {"weeds", "twigs"}, [0, 0, 4, 4], None, None)),
-        ("gather", [[(1, 2), Tile(x=3, y=4)]], {"tool": "pickaxe"}, None, ("work.gather", [(1, 2), (3, 4)], None, "pickaxe", None)),
-        ("gather", [["trees", "stone"]], {"until": {"Wood": 50, "Stone": 50}}, None, ("work.gather", {"trees", "stone"}, None, None, {"Wood": 50, "Stone": 50})),
+        ("gather", ["rocks"], {}, None, ("work.gather", {"stone", "ore", "gems"}, None, None)),  # a group stands for its kinds
+        ("gather", [["weeds", "twigs"]], {"where": Area(x1=0, y1=0, x2=4, y2=4)}, None, ("work.gather", {"weeds", "twigs"}, [0, 0, 4, 4], None)),
+        ("gather", [[(1, 2), Tile(x=3, y=4)]], {"tool": "pickaxe"}, None, ("work.gather", [(1, 2), (3, 4)], None, "pickaxe")),
         ("water", [], {}, None, ("work.water", None)), ("water", [AREA], {}, None, ("work.water", {(0, 0), (1, 0)})),
         ("till", [[(1, 1), (1, 1)]], {}, None, ("work.till", {(1, 1)})),
         ("plant", ["Parsnip Seeds", AREA], {}, None, ("work.plant", "Parsnip Seeds", {(0, 0), (1, 0)})),

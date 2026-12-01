@@ -58,6 +58,31 @@ Every wake-up lists the slots.
 
 When no script runs, the farmer isn't frozen: it keeps watch, fights monsters which come close (if it has a weapon), eats when badly hurt, flees or leaves the mine when hurt without food, and in the mines breaks rocks right beside it while energy is above 40. Don't rely on it for progress: the game clock is running.
 
+## with until
+`with until(...)` bounds a stretch of work: once any of its conditions is true, the running action stops at its next safe point (after the target, cast, tile or person it's on, never halfway), and the script goes on after the block. A trace line says which condition ended it.
+
+```python
+with until(time="5:00 pm", free=0):     # 5pm, or the backpack full
+    while True:
+        fish()
+with until(have={"Wood": 50, "Stone": 50}):
+    gather(["trees", "stone"])         # stops once the backpack holds both
+with until(minutes=120):
+    talk(nearby)
+```
+
+| condition | true when |
+|---|---|
+| `time="5:00 pm"` | the clock reaches it |
+| `minutes=90` | 90 game minutes have passed since the block began |
+| `have={"Wood": 50}` | the backpack holds at least that many of each |
+| `got={"Fish": 5}` | the block has gained that many of each |
+| `energy=60`, `health=40` | energy or health is down to that |
+| `free=0` | that many free slots left, or fewer |
+| `money=1000` | gold reaches it |
+
+Several conditions: whichever comes first. Blocks nest; an outer block ending leaves the inner ones too. Actions with steps (gather, water, talking to several, fish, wait) stop between steps; any other action finishes, and the block ends before the next. The day's own guards (LowEnergy, TimeToGoHome) still apply inside.
+
 ## What wakes you
 - the script ends, raises (uncaught), or is killed;
 - the script calls `notify(...)` (it goes on running);

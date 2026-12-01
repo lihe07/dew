@@ -140,6 +140,7 @@ class Items:
                 seen.skipped[target] = why or "it was still there afterwards"
             else:
                 seen.done += 1
+            await self.checkpoint()  # between targets: a `with until(...)` block may end here
         return seen
 
     async def interact(self, tiles: list[Tile], item: str | None = None) -> dict:

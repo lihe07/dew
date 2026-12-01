@@ -36,6 +36,14 @@ class Interrupted(ActionError):
     """The game needs a decision before continuing."""
 
 
+class UntilStop(ActionError):
+    """A `with until(...)` block's condition came true during an action, at one of its safe points: it stops there, cleanly."""
+
+    def __init__(self, block: int, why: str):
+        super().__init__(f"until {why}")
+        self.block, self.why = block, why
+
+
 def quality(item: dict) -> str:
     return {1: " (silver)", 2: " (gold)", 4: " (iridium)"}.get(item.get("quality", 0), "")
 

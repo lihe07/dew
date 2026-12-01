@@ -296,3 +296,24 @@ def test_lookups_have_a_dicts_get(make_runner):
     why = asyncio.run(run_script(r, "print(backpack.get('Leek').count, backpack.get('Parsnip'), backpack.get('Parsnip', 0))"))
     assert why == ["the script ended"]
     assert "printed: 2 None 0" in r.trace
+
+
+@needs_wasm
+def test_with_until_stops_the_block_at_a_safe_point_and_goes_on_after_it(make_runner, acts):
+    """with until(...): a loop of actions ends when the condition comes true, mid-action at its safe point or before the next;
+    the script carries on after the block. An outer block's stop leaves the inner block too."""
+    acts.seconds["fish"] = 0.15
+    r, ctx = make_runner()
+
+    async def tire():
+        await asyncio.sleep(0.5)
+        ctx.game.values["player.energy"] = 40
+
+    source = ("with until(energy=50):\n    while True:\n        fish()\nprint('after fishing')\n"
+              "with until(energy=60):\n    with until(minutes=600):\n        fish()\n    print('not reached')\nprint('after both')")
+    why = asyncio.run(run_script(r, source, timeout=6, during=tire))
+    assert why == ["the script ended"]
+    assert "printed: after fishing" in r.trace and "printed: after both" in r.trace and "printed: not reached" not in r.trace
+    assert any(t.startswith("until energy 40 (at most 50)") for t in r.trace)  # the agent reads why the block ended
+    r2, _ = make_runner()
+    assert asyncio.run(run_script(r2, "with until(nap=1):\n    pass")) == ["the script raised TypeError at line 1"]  # an unknown condition

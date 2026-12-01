@@ -35,6 +35,7 @@ class Game(Navigation, Items, Menus, Trade, Events, People, Rest, Title):
         self.keys: dict[str, str] = {}
         self.hotbar: list[str] = []
         self.guard = Guard()  # the combat reflex, watching while any action runs
+        self.until_hook: Any = None  # while an action runs inside `with until(...)`: raises UntilStop once a block's condition is true
         driver.on_journal.append(self.journal.append)
 
     async def setup(self) -> None:
@@ -78,6 +79,12 @@ class Game(Navigation, Items, Menus, Trade, Events, People, Rest, Title):
     async def settle(self, n: int = 400) -> None:
         """Wait until the player can act, or something needs a decision."""
         await self.step(n, {"free": FREE, "menu": "state.menu and not state.fading", "scene": "state.cutscene", "minigame": "state.minigame"})
+
+    async def checkpoint(self) -> None:
+        """A safe point to stop between units of work (a target, a cast, a person): inside `with until(...)`, raises UntilStop once
+        a block's condition is true."""
+        if self.until_hook:
+            await self.until_hook()
 
     async def ready(self) -> None:
         """Get to a state where the farmer can act, playing through anything which needs no decision."""

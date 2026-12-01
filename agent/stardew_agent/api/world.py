@@ -57,8 +57,9 @@ class World(Api):
             clock = b.until(until)
             target = clock // 100 * 60 + clock % 100
         await g.ready()
-        for _ in range(40):
-            result = await g.step(6000, {"time": f"time.minutes >= {target}", "menu": "state.menu", "scene": "state.cutscene", "night": "state.night"})
+        for _ in range(400 if g.until_hook else 40):
+            await g.checkpoint()  # a `with until(...)` block may end the wait early
+            result = await g.step(600 if g.until_hook else 6000, {"time": f"time.minutes >= {target}", "menu": "state.menu", "scene": "state.cutscene", "night": "state.night"})
             if result["fired"] == "time":
                 return None
             if result["fired"]:
@@ -87,11 +88,9 @@ class World(Api):
         return await ctx.game.soak(None if until is None else b.until(until))
 
     @action
-    async def gather(self, ctx: Any, what: Any, where: Any = None, tool: Any = None, until: Any = None) -> Any:
+    async def gather(self, ctx: Any, what: Any, where: Any = None, tool: Any = None) -> Any:
         """Harvest, forage, chop, break, cut or dig every target: a kind ("rocks"), a list of kinds, or tiles; only within the area
-        where spans, if given. Drops are picked up as it goes; until={"Wood": 50, "Stone": 50} stops once the backpack holds that many."""
-        if until is not None and not (isinstance(until, dict) and until and all(isinstance(k, str) and isinstance(n, int) and n > 0 for k, n in until.items())):
-            raise TypeError('until is how many of each item to stop at, like {"Wood": 50, "Stone": 50}')
+        where spans, if given. Drops are picked up as it goes; to stop at an amount or a time, put it in `with until(...)`."""
         names = [what] if isinstance(what, str) else what
         if isinstance(names, (list, tuple)) and names and all(isinstance(n, str) for n in names):
             kinds = [work.kind_of(n, work.KINDS) for n in names]
@@ -112,7 +111,7 @@ class World(Api):
         if where is not None:
             spots = await b.tiles(ctx, where)
             box = [min(x for x, _ in spots), min(y for _, y in spots), max(x for x, _ in spots), max(y for _, y in spots)]
-        return await work.gather(ctx.game, targets, box, None if tool is None else b.text(tool, "tool"), until)
+        return await work.gather(ctx.game, targets, box, None if tool is None else b.text(tool, "tool"))
 
     @action
     async def water(self, ctx: Any, where: Any = None) -> Any:
