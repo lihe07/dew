@@ -250,6 +250,8 @@ def namespace(channel: Channel, api: dict) -> dict[str, Any]:
     """The script's globals, built from the parent's description of the API: functions and live objects whose calls the parent
     carries out, and the classes of the records it sends."""
 
+    var_of = {cls: var for var, cls in api["globals"].items()}  # a live class by its script name: CommunityCenter is cc
+
     def function(wire: str, sig: str, doc: str, owner: str | None = None) -> Any:
         if owner is None:
             def call(*args: Any, **kwargs: Any) -> Any:
@@ -258,7 +260,7 @@ def namespace(channel: Channel, api: dict) -> dict[str, Any]:
             def call(self: Any, *args: Any, **kwargs: Any) -> Any:
                 return channel.call(wire, self, args, kwargs)
         call.__name__ = wire.rpartition(".")[2]
-        call.__qualname__ = f"{owner.lower()}.{call.__name__}" if owner else wire
+        call.__qualname__ = f"{var_of.get(owner, owner.lower())}.{call.__name__}" if owner else wire
         call.__doc__, call._sig = doc, sig
         return call
 

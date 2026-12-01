@@ -1,5 +1,5 @@
 # Long-term goals (a starter: the planner hasn't run yet)
-Year 1, spring: get crops paying (parsnips, potatoes, then cauliflower), meet everyone, save 2,000g for Pierre's bigger backpack, and keep one of each crop and forage for the Community Center bundles, which open from Spring 5 (`docs("guides/money#Year-1 timeline")`). The planner takes over tonight.
+Year 1, spring: get crops paying (parsnips, potatoes, then cauliflower), meet everyone, save 2,000g for Pierre's bigger backpack, and keep one of each crop and forage for the Community Center bundles, which open from Spring 5 (`docs("cc#Opening the Community Center")`; `cc.missing` says what they take). The planner takes over tonight.
 
 # Today's plan (a starter: the planner hasn't run yet)
 If this is a new farm (Spring 1, year 1, about 500g and 15 Parsnip Seeds in the backpack):

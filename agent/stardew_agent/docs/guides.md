@@ -18,9 +18,9 @@ First ask where everyone is, with `query` (nothing moves, the answer comes back 
 print(day.time, day.weather)
 print([(p.name, p.place) for p in people if p.met and not p.talked_today])
 ```
-`place` is None for someone away today: skip them. Then visit the rest in one `talk` with the whole list, not a loop of `talk`s: it goes nearest first and looks again after each talk, since people walk about, and someone who can't be reached doesn't stop the round:
+`place` is None for someone away today: skip them. Keep the round to people close by: one through the whole valley takes all day, and the Wizard, the Dwarf and Krobus aren't reachable early on, so filter on how far their place is (`places[p.place].minutes`). Then visit the rest in one `talk` with the whole list, not a loop of `talk`s: it goes nearest first and looks again after each talk, since people walk about, and someone who can't be reached doesn't stop the round:
 ```python
-todo = [p.name for p in people if p.met and not p.talked_today and p.place]
+todo = [p.name for p in people if p.met and not p.talked_today and p.place and (places[p.place].minutes or 0) < 40]
 if todo:
     for r in talk(todo):
         print(r)

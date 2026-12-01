@@ -2,7 +2,7 @@
 name = "stardew-agent"
 version = "1.0.0"
 description = "An agent which plays Stardew Valley through the Stardew Bridge mod."
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
     "anthropic>=2,<3",
     "pillow>=10",

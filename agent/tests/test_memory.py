@@ -283,8 +283,9 @@ def test_the_night_is_held_at_its_first_screen_while_the_planner_plans(tmp_path,
 
     d.game.finish_night, d.game.pause, d.plan_tomorrow, d.night_screens = finish_night, pause, plan_tomorrow, night_screens
     d.save.end_day = lambda: None
-    d.game.values["player.bundles"] = [{"area": 0, "done": True}, {"area": 0, "done": True}, {"area": 1, "done": True}, {"area": 1, "done": False},
-                                       {"area": 6, "done": True}]  # area 6 is Joja's Missing Bundle: not the race
+    async def bundles():  # the six rooms' (Joja's Missing Bundle is left out by Game.bundles)
+        return [{"area": 0, "done": True}, {"area": 0, "done": True}, {"area": 1, "done": True}, {"area": 1, "done": False}]
+    d.game.bundles = bundles
     sent = {}
     d.dataset = NS(metric=lambda name, value: sent.update({name: value}), take_spent=lambda: 0.004)
     asyncio.run(d.night(DATE, {"money": 500, "skills": {"farming": 4}, "year": 1, "season": "Summer", "day": 3}, 1000))

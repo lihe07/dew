@@ -7,7 +7,10 @@
 #   SANDBOX_NO_BUILD=1: ready doesn't rebuild the mod (build once before starting several)
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
-if [ -n "${SANDBOX_ID:-}" ]; then BOX="${SANDBOX:-$ROOT/.tools/sandbox-$SANDBOX_ID}"; PORT=$((8738 + SANDBOX_ID)); else BOX="${SANDBOX:-$ROOT/.tools/sandbox}"; PORT=8738; fi
+# a numbered sandbox has its own virtual display too: started together, `xvfb-run -a` would hand them all the same free one,
+# and the first to stop would take the others' games down with it
+if [ -n "${SANDBOX_ID:-}" ]; then BOX="${SANDBOX:-$ROOT/.tools/sandbox-$SANDBOX_ID}"; PORT=$((8738 + SANDBOX_ID)); display="-n $((100 + SANDBOX_ID))"
+else BOX="${SANDBOX:-$ROOT/.tools/sandbox}"; PORT=8738; display="-a"; fi
 export STARDEW_BRIDGE_PORT="${STARDEW_BRIDGE_PORT:-$PORT}"
 
 your_game() {  # a game running that isn't one of the sandboxes (they run with HOME in .tools/sandbox*)
@@ -39,7 +42,7 @@ case "${1:-start}" in
       echo shown > "$BOX/mode"
     else
       env -u WAYLAND_DISPLAY -u DISPLAY "${isolated[@]}" LIBGL_ALWAYS_SOFTWARE=1 \
-        setsid xvfb-run -a -s "-screen 0 1280x720x24" ./StardewModdingAPI --no-terminal > "$BOX/out.log" 2>&1 &
+        setsid xvfb-run $display -s "-screen 0 1280x720x24" ./StardewModdingAPI --no-terminal > "$BOX/out.log" 2>&1 &
       echo hidden > "$BOX/mode"
     fi
     echo $! > "$BOX/pid"

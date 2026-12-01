@@ -19,6 +19,7 @@ from .memory import Memory
 from .planner import Planner, record
 from .script import Context
 from .storage import SEASONS, SaveData, day_key
+from .trade import rooms_done
 
 
 class Director:
@@ -167,11 +168,11 @@ class Director:
             d.metric("gold_earned", now["money"] - start["money"])  # after the night, so the shipping income counts
             d.metric("money", now["money"])
         try:
-            bundles = [b for b in await self.game.read("player.bundles") if 0 <= b["area"] < 6]  # the six rooms (not the Joja Missing Bundle)
+            bundles = await self.game.bundles()  # the six rooms, as cc reads them
         except BridgeError:
             return
         d.metric("bundles_done", sum(b["done"] for b in bundles))
-        d.metric("cc_rooms_done", sum(all(b["done"] for b in bundles if b["area"] == area) for area in {b["area"] for b in bundles}))
+        d.metric("cc_rooms_done", rooms_done(bundles))
 
     async def _numbers(self) -> dict | None:
         try:

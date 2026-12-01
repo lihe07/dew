@@ -260,3 +260,173 @@ class Trade:
             if text != "all":
                 break
         return {"moved": moved, "count": total}
+
+    # --- the Community Center -----------------------------------------------------------------------------
+
+    async def bundles(self) -> list[dict]:
+        """The six rooms' bundles, as player.bundles reads them (area 6, Joja's Missing Bundle, is left out)."""
+        return [b for b in await self.read("player.bundles") or [] if 0 <= b["area"] < 6]
+
+    async def cc_closed(self) -> str | None:
+        """Why bundles can't be handed in yet, or None when they can."""
+        mail = set(await self.read("player.mailReceived") or [])
+        if "JojaMember" in mail:
+            return "the Community Center is closed for good: you joined Joja"
+        if "ccDoorUnlock" not in mail:
+            return ("the Community Center is still locked: from Spring 5, on a day without rain, walk from the BusStop into Town between 8am and 1pm, "
+                    "and Lewis opens it")
+        if not await self.read("player.reads_junimo"):
+            return ("the bundles are locked until you can read the Junimos' scrolls: read the one in the Crafts Room "
+                    f"(go(\"CommunityCenter\"), then screen.interact({NOTES[1]})), then visit the WizardHouse when his letter comes")
+        return None
+
+    async def give_bundles(self, wanted: str | None = None) -> dict:
+        """At the Community Center, hand in what the bundles need (or only the bundle named) through the Junimos' scrolls: for each
+        room, open its scroll, click each bundle, shift-click in the stacks the game lights up, take the rewards, close it."""
+        if why := await self.cc_closed():
+            raise ActionError(why)
+        rows, items = await self.bundles(), await self.inventory()
+        if wanted is not None:
+            found = next((b for b in rows if b["name"].lower() == wanted.lower()), None)
+            if not found:
+                raise ActionError(unknown("no bundle is called", wanted, {b["name"]: b["name"] for b in rows}))
+            if not found["done"] and not found["open"]:
+                raise ActionError(f"the {found['room']} is still locked: its scroll comes up once more bundles are done")
+            todo = [] if found["done"] else [found]
+        else:
+            todo = [b for b in rows if b["open"] and not b["done"] and coverable(b, items)]
+        out: dict = {"given": [], "count": 0, "completed": []}
+        rewards: list[str] = []
+        stopped = left = None
+
+        def first(b: dict) -> tuple:
+            """Those what you carry finishes, then those asking for quality: so one taking any few of many needs doesn't use up what
+            another needs whole, nor a plain one the good stack."""
+            short = b["slots"] - sum(i["given"] for i in b["items"]) > len(coverable(b, items))
+            return short, -max([i["quality"] for i in b["items"] if i["name"] != "gold"], default=0)
+
+        todo.sort(key=first)
+        for area in dict.fromkeys(b["area"] for b in todo):
+            try:
+                await self.go("CommunityCenter")
+                await self._open_note(area)
+                for bundle in [b for b in todo if b["area"] == area]:
+                    await self._fill(bundle, out)
+                if await self.click_component(field="presentButton", after=20) and await self.read("menu.type") == "ItemGrabMenu":
+                    try:
+                        rewards += (await self.container("take"))["moved"]
+                    except ActionError as ex:
+                        left = f"{ex}: the rest of the rewards wait at the scroll"
+            except Interrupted:
+                raise
+            except ActionError as ex:
+                if not out["given"]:
+                    raise
+                stopped = str(ex)
+            finally:
+                for _ in range(3):
+                    if await self.read("menu.type") not in ("JunimoNoteMenu", "ItemGrabMenu"):
+                        break
+                    await self.close_menu()
+                await self.ready()  # a finished room plays the Junimos' restoring it
+            if stopped:
+                break
+        out["count"] = len(out["given"])
+        out["rooms_done"] = rooms_done(await self.bundles())
+        if rewards:
+            out["rewards"] = rewards
+        if not out["given"]:
+            if wanted is not None and found["done"]:
+                out["note"] = f"{found['name']} is already done"
+            else:
+                out["note"] = "nothing you carry goes in" if todo else "you carry nothing the open bundles need (cc.missing says what they take)"
+        if left:
+            out["note"] = left
+        if stopped:
+            out["stopped"] = stopped
+        return out
+
+    async def _open_note(self, area: int) -> None:
+        """Open a room's scroll, standing in the room (the game reads the room from where you stand). Junimos wander in the way, so twice."""
+        for attempt in range(2):
+            try:
+                await self.interact([NOTES[area]])
+                break
+            except Interrupted:
+                raise
+            except ActionError:
+                if attempt:
+                    raise
+        if await self.read("menu.type") != "JunimoNoteMenu" or await self.read("menu.raw.whichArea") != area:
+            raise ActionError(f"the scroll at {list(NOTES[area])} didn't open")
+
+    async def _fill(self, bundle: dict, out: dict) -> None:
+        """On the open scroll: open the bundle's page, and shift-click in the stacks it takes, a stack at a time, lowest quality first, until
+        it's done or nothing more goes in. A stack too small goes in part by part, as the game allows when you carry enough in all."""
+        name = bundle["name"]
+        if not await self.click_component(name=name, after=10) or not await self.read("menu.raw.specificBundlePage"):
+            raise ActionError(f"the {name} bundle wouldn't open on its scroll")
+        gold = next((i for i in bundle["items"] if i["name"] == "gold"), None)
+        if gold:
+            money = await self.read("player.money")
+            if money < gold["count"]:
+                await self.click_component(field="backButton", after=10)
+                raise ActionError(f"{name} costs {gold['count']}g but you have {money}g")
+            await self.click_component(field="purchaseButton", after=10)
+        tried: set = set()
+        moved: dict[str, int] = {}  # what left the backpack (a finished bundle has every need marked given, even those it didn't take)
+        for _ in range(0 if gold else 40):
+            if not await self.read("menu.raw.canClick"):  # it's finished: the page plays its animation
+                break
+            slots = sorted((s for s in await self.backpack() if s.get("item") and s["usable"] and (s["item"]["id"], s["item"]["quality"]) not in tried),
+                           key=lambda s: s["item"]["quality"])
+            if not slots:
+                break
+            item = slots[0]["item"]
+            key = (item["id"], item["quality"])
+
+            async def carried() -> int:
+                return sum(i["stack"] for i in await self.inventory() if (i["id"], i["quality"]) == key)
+
+            before = await carried()
+            await self.click_ui(slots[0]["at"], keys=["LeftShift"], after=6)
+            await self.stow_held()  # what's left of a bigger stack stays on the cursor
+            if (gone := before - await carried()) > 0:
+                moved[item["name"] + quality(item)] = moved.get(item["name"] + quality(item), 0) + gone
+            else:
+                tried.add(key)
+        now = next(b for b in await self.bundles() if b["id"] == bundle["id"])
+        if now["done"]:
+            await self.step(600, "menu == null or menu.raw.specificBundlePage == false")  # the page closes itself after the animation
+        elif await self.read("menu.raw.specificBundlePage"):
+            await self.click_component(field="backButton", after=10)
+        if gold and now["done"]:
+            moved[wants(gold)] = 1
+        out["given"] += [f"{what}{f' x{n}' if n > 1 else ''} -> {name}" for what, n in moved.items()]
+        if now["done"] and not bundle["done"]:
+            out["completed"].append(name)
+
+
+# each room's scroll in the CommunityCenter, by area; the Bulletin Board's is drawn at (46, 11) but taken from the board below it
+NOTES = {0: (14, 5), 1: (14, 23), 2: (40, 10), 3: (63, 14), 4: (55, 6), 5: (46, 12)}
+
+
+def wants(item: dict) -> str:
+    """A bundle's ingredient as text: "Parsnip", "Wood x99", "Parsnip (gold) x5", or "2,500g"."""
+    if item["name"] == "gold":
+        return f"{item['count']:,}g"
+    return item["name"] + quality(item) + (f" x{item['count']}" if item["count"] > 1 else "")
+
+
+def coverable(bundle: dict, items: list[dict]) -> list[dict]:
+    """The ingredients of a bundle not handed in yet that the backpack holds enough of: the same name, at least the quality asked,
+    and the count in all its stacks."""
+    if bundle["done"]:
+        return []
+    return [i for i in bundle["items"] if not i["given"] and i["name"] != "gold"
+            and sum(s["stack"] for s in items if s["name"] == i["name"] and s["quality"] >= i["quality"]) >= i["count"]]
+
+
+def rooms_done(rows: list[dict]) -> int:
+    """Rooms whose bundles are all done."""
+    return sum(all(b["done"] for b in rows if b["area"] == area) for area in {b["area"] for b in rows})

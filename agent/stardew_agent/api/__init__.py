@@ -7,7 +7,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from . import items, people, places, screen, trade, where, world  # noqa: F401  (each registers its classes)
+from . import items, people, places, screen, trade, where, world, cc  # noqa: F401  (each registers its classes)
 from .base import REGISTRY, Api, signature
 from .world import World
 

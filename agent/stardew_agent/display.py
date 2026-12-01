@@ -188,7 +188,9 @@ MAIN_ARGS = {"of", "target", "where", "what", "item", "who", "until"}  # shown w
 
 
 def call_text(name: str, args: dict) -> str:
-    """Like "go Farm" or "chest.put Wood": a function by its name, a method as instance.method."""
+    """Like "go Farm" or "chest.put Wood": a function by its name, a method as instance.method (cc.give for the global cc)."""
+    from .api.base import REGISTRY  # not at the top: the API imports this module
+
     owner, _, method = name.rpartition(".")
     shown = []
     for key, value in args.items():
@@ -197,7 +199,8 @@ def call_text(name: str, args: dict) -> str:
         if isinstance(value, (list, tuple, set)) and not all(isinstance(v, int) for v in value):
             value = ", ".join(map(str, value)) if len(value) <= 3 else f"{len(value)} {'tiles' if key == 'where' else 'of them'}"
         shown.append(str(value) if key in MAIN_ARGS else f"{key}={value}")
-    return f"{owner.lower() + '.' if owner else ''}{method} {' '.join(shown)}"[:80].strip()
+    owner = REGISTRY[owner].var if owner in REGISTRY else owner.lower()
+    return f"{owner + '.' if owner else ''}{method} {' '.join(shown)}"[:80].strip()
 
 
 def summarize(value: Any, full: bool = False) -> str:

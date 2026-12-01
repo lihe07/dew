@@ -32,7 +32,7 @@ Profit per tile per day, normal quality, seeds from Pierre's, planted on day 1 (
 - Ore comes from the mines on rainy days: `docs("strategy#Mining")`.
 
 ## Community Center bundles
-- To open it: from Spring 5, on a day without rain, walk from the `BusStop` into `Town` between 8am and 1pm. Then read the golden scroll inside, and visit the `WizardHouse` when his letter comes.
+- To open it: from Spring 5, on a day without rain, walk from the `BusStop` into `Town` between 8am and 1pm. Then read the golden scroll inside, and visit the `WizardHouse` when his letter comes (`docs("cc#Opening the Community Center")`).
 - Worth doing in year 1 (each needs one of each item, any quality unless stated):
 
 | bundle | items | reward |
@@ -45,7 +45,7 @@ Profit per tile per day, normal quality, seeds from Pierre's, planted on day 1 (
 
 - Finishing the Pantry (the crop bundles plus Animal and Artisan) restores the greenhouse; finishing the Crafts Room repairs the bridge to the Quarry.
 - Why early: crops grow only in their season, so a missed item waits a year. Keep one of each from every harvest in a chest (`docs("items/chests")`) before shipping the rest.
-- Bundles are handed in through `screen` at the scrolls: `docs("screen#Screen.look")`.
+- Hand bundles in with `cc.give()`; `cc.missing` says what's left and `cc.can_give` what you carry for them (`docs("cc")`).
 
 ## Selling vs shipping
 - Same price either way (`docs("items/shops#Shop.sell")`). Sell at the shop when you need the money now, like seeds this morning; ship everything else overnight (`docs("items/shipping")`).
