@@ -160,7 +160,9 @@ class Director:
             parts.append(f"(the farmer's state couldn't be read: {ex})")
         self.show("info", "the planner is planning tomorrow")
         diary = await self.planner.night(date, "\n\n".join(parts), self.ctx.memory)
-        self.show("info", f"the planner used {self.planner.tokens:,} tokens")
+        u = self.planner.used
+        tokens = u["fresh"] + u["cached"]
+        self.show("info", f"the planner used {tokens:,} tokens in ({u['cached'] / max(1, tokens):.0%} cached), {u['out']:,} out")
         return diary
 
     async def send_metrics(self, start: dict, now: dict | None) -> None:

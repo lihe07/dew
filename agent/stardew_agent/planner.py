@@ -65,13 +65,13 @@ class Planner:
         self.goals: str = saved.get("goals", "")
         self.tomorrow: str = saved.get("tomorrow", "")
         self.diary = ""  # tonight's, once the night is planned
-        self.tokens = 0  # input tokens used tonight
+        self.used = {"fresh": 0, "cached": 0, "out": 0}  # tonight's tokens: input not cached, input read from the cache, output
 
     async def night(self, date: str, day: str, memory: Memory) -> str:
         """Think about the day that ended (its record, numbers and the farmer's state, in `day`) and the memory; edits the memory and
         leaves the goals and tomorrow's plan in self.goals and self.tomorrow. Returns the day's diary, or "" if the night failed,
         which keeps last night's goals and plan (and whatever memory edits it made)."""
-        self.tokens, self.diary = 0, ""
+        self.used, self.diary = {"fresh": 0, "cached": 0, "out": 0}, ""
         self._forget_old_nights()
         if self.messages and self.messages[-1]["role"] == "user":  # last night broke off partway
             self.messages.append({"role": "assistant", "content": [{"type": "text", "text": "(the night broke off)"}]})
@@ -83,7 +83,10 @@ class Planner:
                 response = await self.client.messages.create(
                     model=self.model, max_tokens=8000, tools=TOOLS, system=PROMPT, messages=marked(self.messages),
                     **({"thinking": {"type": "disabled"}} if self.effort == "off" else {"extra_body": {"output_config": {"effort": self.effort}}}))
-                self.tokens += (response.usage.input_tokens or 0) + (getattr(response.usage, "cache_read_input_tokens", 0) or 0)
+                u = response.usage
+                self.used["fresh"] += u.input_tokens or 0
+                self.used["cached"] += getattr(u, "cache_read_input_tokens", 0) or 0
+                self.used["out"] += getattr(u, "output_tokens", 0) or 0
                 kept = [b.model_dump(exclude_none=True) for b in response.content if b.type in ("text", "tool_use")]
                 self.messages.append({"role": "assistant", "content": kept or [{"type": "text", "text": "(thinking)"}]})
                 calls = [b for b in response.content if b.type == "tool_use"]
