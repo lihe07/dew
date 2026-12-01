@@ -59,7 +59,8 @@ def test_what_the_bundles_need_and_what_you_carry_for_them():
 
 def test_give_says_why_it_cant_start():
     g = Game({"player.bundles": BUNDLES, "player.mailReceived": [], "player.reads_junimo": False})
-    for mail, reads, why in [([], False, "still locked: from Spring 5"), (["ccDoorUnlock"], False, "until you can read the Junimos' scrolls"),
+    for mail, reads, why in [([], False, "still locked: from Spring 5"), (["ccDoorUnlock"], False, "read the one in the Crafts Room"),
+                             (["ccDoorUnlock", "seenJunimoNote"], False, "the Wizard writes the morning after"),
                              (["ccDoorUnlock", "JojaMember"], True, "closed for good")]:
         g.values.update({"player.mailReceived": mail, "player.reads_junimo": reads})
         with pytest.raises(ActionError, match=why) as e:

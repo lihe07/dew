@@ -276,6 +276,9 @@ class Trade:
             return ("the Community Center is still locked: from Spring 5, on a day without rain, walk from the BusStop into Town between 8am and 1pm, "
                     "and Lewis opens it")
         if not await self.read("player.reads_junimo"):
+            if "seenJunimoNote" in mail:  # the scroll is read: the Wizard is sent for
+                return ("the bundles are locked until you can read the Junimos' scrolls: the Wizard writes the morning after you read the "
+                        "Crafts Room's scroll; when his letter has come, go to the WizardHouse (Cindersap Forest) and watch his scene")
             return ("the bundles are locked until you can read the Junimos' scrolls: read the one in the Crafts Room "
                     f"(go(\"CommunityCenter\"), then screen.interact({NOTES[1]})), then visit the WizardHouse when his letter comes")
         return None

@@ -47,6 +47,7 @@ if cc.open and cc.can_give:
 A finished room plays a short scene of the Junimos restoring it; `give` waits for it.
 
 ## Opening the Community Center
+`cc.closed` says which step you're at and what to do next (None once bundles can be handed in), and `print(cc)` shows it: check it instead of looking the steps up.
 - From Spring 5, on a day without rain, walk from the `BusStop` into `Town` between 8am and 1pm: Lewis opens the door. Until then `give` raises `Closed`.
 - Go in and read the golden scroll in the Crafts Room: `go("CommunityCenter")`, then `screen.interact((14, 23))`, and `screen.close()`: you can't read it yet, but reading it sends for the Wizard.
 - The next day the Wizard writes: visit the `WizardHouse` (his tower in the Cindersap Forest), and his scene teaches you the Junimos' writing. Then `cc.open` is True.

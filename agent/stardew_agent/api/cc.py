@@ -27,12 +27,17 @@ class CommunityCenter(Api):
     """The Community Center's bundles, read live; cc.give() hands in what they need at the Junimos' scrolls."""
 
     live, var = True, "cc"
-    brief = ("open", "rooms_done", "bundles_done", "bundles_total")
+    brief = ("open", "closed", "rooms_done", "bundles_done", "bundles_total")
 
     @field
     async def open(self, ctx: Any) -> bool:
         """whether bundles can be handed in now: the door is unlocked and you can read the Junimos' scrolls"""
         return await ctx.game.cc_closed() is None
+
+    @field
+    async def closed(self, ctx: Any) -> str | None:
+        """why bundles can't be handed in yet, and the next step to open it; None once they can"""
+        return await ctx.game.cc_closed()
 
     @field
     async def bundles(self, ctx: Any) -> list[Bundle]:
