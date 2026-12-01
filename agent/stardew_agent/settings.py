@@ -15,6 +15,8 @@ class Settings:
     days: int = 0  # stop after this many days; 0 plays until you quit
     save: str | None = None  # load this save (its folder, from `stardew saves`) if none is loaded
     new: str | None = None  # start a new game with this name if none is loaded
+    join: str | None = None  # join a multiplayer farm if none is loaded: an IP or host:port ("192.168.1.5", "farm.example.com:24642"), or an invite code (needs the game started from Steam or GOG)
+    farmhand: str = "Agent"  # with join: the farmhand to play (taken back if the farm has one by that name, else made in a free cabin)
     model: str = "deepseek-v4.1-flash"  # the agent's model, any gateway model
     effort: str = "low"  # how hard the agent reasons: low, medium, high, off (the model's own default is high, and slow)
     speed: int = 1  # how fast the world runs, single-player only, 1 to 16 (faster makes combat reflexes less reliable)

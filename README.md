@@ -17,7 +17,7 @@ The mod is a small, stable instruction set. Everything game-specific lives in Py
 1. Put your keys in `.env` (git-ignored; only the agent reads it): `RESPAN_API_KEY=...` for the models, and `TINYFISH_API_KEY=...` for web lookups (optional; without it the `web` tool says lookups are off), and `DATASET_URL=...` with `DATASET_AUTH="Basic ..."` to log runs to the dataset server (optional: the main agent's model calls, the version, and each day's `gold_earned`, `money` and `turns`).
 2. `just install` builds the mod and copies it to the game's Mods folder. If the game isn't in Steam's default library, put `STARDEW_PATH="/path/to/Stardew Valley"` in `.env`.
 3. `just setup-wasm` fetches the WebAssembly Python that the agent's scripts run in (see The script sandbox).
-4. Start the game through SMAPI and load a save, or let the agent load one with `save = "FOLDER"` in `stardew.toml` (see `just saves`) or start one with `new = "NAME"`.
+4. Start the game through SMAPI and load a save, or let the agent load one with `save = "FOLDER"` in `stardew.toml` (see `just saves`) or start one with `new = "NAME"`, or join a friend's farm with `join = "IP or invite code"`.
 5. `just play` (to stop after a day, put `days = 1` in `stardew.toml`)
 
 Commands (`just` lists them). The agent can play in two places:
@@ -42,6 +42,8 @@ Tests: `just test` (offline: fakes for the game and the model, no network) and `
 | `days = 3` | stop after this many days (default 0: keep playing until you quit) |
 | `save = "FOLDER"` | load this save if none is loaded (`just saves` lists them) |
 | `new = "NAME"` | start a new game if none is loaded |
+| `join = "IP or invite code"` | join a multiplayer farm as a farmhand if none is loaded: an IP or `host:port`, or an invite code (the game must be started from Steam or GOG) |
+| `farmhand = "Agent"` | with `join`: the farmhand to play; taken back if the farm has one by that name, else made in a free cabin |
 | `model = "..."` | the agent's model, any gateway model (default `deepseek-v4.1-flash`) |
 | `effort = "low"` | how hard the agent reasons: `low` (default), `medium`, `high`, `off` |
 | `speed = 1` | how fast the world runs, single-player only (1 to 16; faster makes combat reflexes less reliable) |

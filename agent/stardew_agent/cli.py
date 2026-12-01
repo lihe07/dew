@@ -104,13 +104,17 @@ async def play(s: Settings) -> None:
     dataset = ds.from_env(ROOT, s.version, s.prices, s.parent, s.note)
     try:
         if not await game.read("state.world"):
-            if s.new:
+            if s.join:
+                await game.join(s.join, s.farmhand)
+            elif s.new:
                 await game.new_game(s.new, s.new, "tokens")
             elif s.save:
                 await game.load_save(s.save)
             else:
-                sys.exit("no save is loaded: load one in the game, or set save = \"FOLDER\" or new = \"NAME\" in stardew.toml")
+                sys.exit("no save is loaded: load one in the game, or set save = \"FOLDER\", new = \"NAME\" or join = \"IP or invite code\" in stardew.toml")
         folder = f"{await game.read('game.player.farmName')}_{await game.read('game.uniqueIDForThisGame')}"
+        if not await game.read("game.IsMasterGame"):  # a farmhand: the farm is the host's, so its data is kept apart by name
+            folder += f"_{await game.read('player.name')}"
         ctx = Context(game, while_idle=lambda stop: combat.keep_busy(game, stop), decide=Decider(key))
         agent = Agent(ctx, api_key=key, model=s.model, system=PROMPT)
         agent.effort, agent.dataset = s.effort, dataset
