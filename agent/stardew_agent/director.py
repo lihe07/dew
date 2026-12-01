@@ -202,7 +202,7 @@ class Director:
         d.metric("idle_game_minutes", idle.minutes)
         d.metric("idle_seconds", round(idle.seconds, 1))
         d.metric("notify_wakes", idle.notified)
-        self.show("info", f"idle: {idle.minutes} game minutes ({idle.seconds:.0f}s) with nothing running; notify() woke the agent {idle.notified} times")
+        self.show("info", f"idle: {idle.minutes} game minutes ({idle.seconds:.0f}s) with nothing running; {idle.notified} mid-script wake-ups (notify, or print with print-wakes)")
         d.metric("game_day", (start["year"] - 1) * 112 + SEASONS.index(str(start["season"]).lower()) * 28 + start["day"])
         if now:
             d.metric("gold_earned", now["money"] - start["money"])  # after the night, so the shipping income counts

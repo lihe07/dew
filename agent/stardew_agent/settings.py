@@ -29,6 +29,7 @@ class Settings:
     version: str | None = None  # the agent version the dataset logs (default: the git commit, with -dirty for uncommitted changes)
     parent: str | None = None  # the version this one improves on, for the dataset's version tree (it must have been logged before)
     note: str = ""  # what this version changes, for the dataset
+    print_wakes: bool = False  # a script's print() wakes the agent at once, as notify() does (to compare: by default a print waits for the next wake-up)
     budget: float = 0.0  # stop after the day whose model spend brings the run's total over this many USD (0: no limit; needs [prices] and the dataset)
     # [prices], last in the file: the dataset's cost of each model, "model" = [input, cache read, cache write, output] in USD
     # per million tokens (a model not listed costs 0)

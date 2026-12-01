@@ -273,6 +273,7 @@ class Runner:
         self.waiting: list[tuple[str, str]] = []  # scripts in slots 2 and 3: (source, goal)
         self.printed: list[tuple[float, str]] = []  # what the script printed (and when), until the agent reads it
         self.idle_time = Idle()  # the day's time with nothing running, and its notify() wake-ups
+        self.print_wakes = False  # print() wakes the agent like notify() (a setting, to compare)
 
     # --- control -------------------------------------------------------------------------------------------
 
@@ -437,7 +438,7 @@ class Runner:
                         raise Kill(f"it logged over {MAX_LOG_CHARS} characters")
                     if script.query:  # a query's prints are its answer, not messages
                         script.output.append(logged)
-                    elif message.get("notify"):  # notify(): the script wants the agent now, and goes on
+                    elif message.get("notify") or self.print_wakes:  # notify(): the script wants the agent now, and goes on
                         self._note("notified: " + logged, "log")
                         self.printed.append((time.monotonic(), logged))
                         self.idle_time.notified += 1
