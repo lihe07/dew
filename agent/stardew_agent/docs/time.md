@@ -1,5 +1,5 @@
 # Time
-The clock and the day's shape: day, wait, soak, sleep, getting home by midnight, and passing out.
+The clock and the day's shape: day, the morning's mail, wait, soak, sleep, getting home by midnight, and passing out.
 
 ## day
 `day` is read live, each time a field is read:
@@ -26,6 +26,21 @@ if "Rain" in day.weather:
 - From 6pm the status line shows the time until you pass out, and the safety starts watching the walk home (`docs("exceptions#TimeToGoHome")`).
 - Going to bed after midnight costs energy the next morning. At 2am you pass out wherever you are.
 - A season has 28 days; there are four seasons a year.
+
+## read_mail
+`read_mail()`
+
+Letters arrive overnight; the status line says when some wait (`2 letter(s) in the mailbox at [68, 16] on the Farm (read_mail())`). Read them the morning they come: some unlock things (the Wizard's tower stays locked until his letter is read), and others give quests, recipes, items, money, or festival invitations. `read_mail()` walks to the Farm's mailbox and reads every letter in it as the game shows them, taking what's attached and accepting any quest.
+
+Returns `{"letters": [...], "count": n}`, each letter with its `"text"` (all its pages), its `"title"` and `"id"` (the game's name for it), and when it has them `"got"` (items, `{"Wood": 50}`), `"money"` (already added), `"learned"` (a recipe) and `"quest"` (now in your journal). With an empty mailbox, `{"letters": [], "count": 0, "note": "no mail"}`, without walking.
+
+```python
+r = read_mail()
+# {"letters": [{"id": "wizardJunimoNote", "title": "Wizard's Summons", "text": "My sources tell me ...", "quest": "Meet The Wizard"},
+#              {"id": "Robin", "title": "A Gift From Robin", "text": "Hey there! ...", "got": {"Wood": 50}}], "count": 2}
+```
+
+With a full backpack, an attached item waits in an open menu: the result has `"stopped"` saying so, and the letter `"left"` with what's waiting. `item.trash()` a stack (it works with that menu open), then `read_mail()` again takes it (`"got"`) and reads the rest.
 
 ## wait
 `wait("9:00 am")` or `wait(minutes=30)`

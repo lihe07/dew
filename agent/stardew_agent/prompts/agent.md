@@ -62,7 +62,7 @@ The docs hold the details the list above leaves out: what a call returns, what i
 - `items`: backpack, items' calls, shops, shipping, chests.
 - `mining`: the mines (`mine`, `mine.descend`), and combat (`guard`, `fight`).
 - `people`: `talk`, gifts, `answer`, cutscenes, birthdays, friendship.
-- `time`: `day`, `wait`, `soak`, `sleep`, getting home, passing out.
+- `time`: `day`, `read_mail`, `wait`, `soak`, `sleep`, getting home, passing out.
 - `fishing`: `fish`: spots, results, costs.
 - `screen`: the escape hatch for menus and anything else.
 - `judge`: `check` and `pick`, and `Unsure`.

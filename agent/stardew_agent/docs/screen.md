@@ -46,18 +46,7 @@ print(r)
 Takes a screenshot that you'll see at your next wake-up (the script gets a note, not the picture); people and things are labelled `name (x,y)`. `radius` (2 to 20) crops it around the farmer; `grid=True` overlays tile coordinates. For clicking at pixels with `screen.click((x, y))`, take it uncropped. You can also take one yourself with the `screenshot` tool without disturbing the script.
 
 ## Reading mail
-The mailbox is on the Farm, by the house: `here.find("interactables", "mail")` finds it there.
-
-```python
-go("Farm")
-box = here.find("interactables", "mail")
-if box:
-    r = screen.interact(box[0])
-    print(r.get("menu"))          # the letter's text
-    screen.close()                # takes any attached item, accepts a quest
-```
-
-Interact again for each further letter.
+`read_mail()` reads every letter in the mailbox and takes what they hold (`docs("time#read_mail")`). By hand, as a fallback: on the Farm, `screen.interact(here.find("interactables", "mail")[0])` opens the next letter, `screen.close()` pages through it (taking an attached item, accepting a quest); once per letter.
 
 ## Elevators, the bus, and other menus
 Menus that `go` can't walk through are worked with `interact` then `click`: the mine elevator (a component per floor, like `"40"`), the bus ticket machine, a minecart. Look first, then click:

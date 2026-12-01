@@ -2,7 +2,7 @@
 Strategy for a good farm: seasons and crop timing, money, energy, shops and hours, friendship, backpack room, fishing, mining, and getting home.
 
 ## The shape of a good day
-1. Morning on the farm: `gather("crops")`, `water()`, `pet()`, `gather("machines")`, and ship what's ready. Check `day` for birthdays and the weather, and the mailbox.
+1. Morning on the farm: `gather("crops")`, `water()`, `pet()`, `gather("machines")`, and ship what's ready. Check `day` for birthdays and the weather, and the mailbox (`read_mail()`).
 2. Late morning to afternoon: errands in town while the shops are open (seeds, upgrades, gifts), forage on the way.
 3. Afternoon and evening: money or skill work: plant and clear, fish, or the mines.
 4. Home by midnight; sleep. Spend the day's energy: energy left at bedtime is wasted.

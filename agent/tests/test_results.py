@@ -11,6 +11,7 @@ from stardew_agent.api import screen
 from stardew_agent.api.where import Area, Tile
 from stardew_agent.game import ActionError
 from stardew_agent.items import Items
+from stardew_agent.menus import Menus
 from stardew_agent.navigation import Arrival
 from stardew_agent.people import People
 from stardew_agent.sandbox_child import NotEnough
@@ -152,3 +153,48 @@ def test_menu_results_have_one_shape(monkeypatch):
     g.values["opens"] = True
     assert call(g, "Screen.click", "OK") == {"menu": {"type": "DialogueBox"}}
     assert call(g, "Screen.close") is None
+
+
+class Mailbox(Menus, Game):
+    """A mailbox of letters (id, pages, item or None, money), each opened by interacting with it."""
+
+    LETTERS = {"Robin": (["Hey there!^Some wood.", "-Robin"], ("Wood", 50), 0), "mom2": (["Dear @, money."], None, 500)}
+
+    def __init__(self, *ids):
+        super().__init__({"game.mailbox": list(ids), "location.name": "FarmHouse", "player.mailbox_tile": [68, 16], "player.quests": [], "inventory": [],
+                          "menu.type": None})
+        self.walked = []
+
+    async def read(self, what):
+        box = self.values["game.mailbox"]
+        self.values.update({"game.mailbox.count": len(box), "game.mailbox[0]": box[0] if box else None})
+        if isinstance(what, dict) and "$data" in what:
+            return {"Robin": "Hey there!...[#]A Gift From Robin"}.get(what["key"])
+        return await super().read(what)
+
+    async def go(self, target, **kw):
+        self.walked.append(target)
+        self.values["location.name"] = target
+
+    async def interact(self, tiles, item=None):
+        self.walked.append(tiles)
+        key = self.values["game.mailbox"].pop(0)
+        pages, self.held, money = self.LETTERS[key]
+        self.values.update({"menu.type": "LetterViewerMenu", "menu.raw.mailTitle": key, "menu.raw.mailMessage": pages, "menu.raw.moneyIncluded": money,
+                            "menu.raw.learnedRecipe": ""})
+
+    async def _close_letter(self):
+        if self.held:
+            self.values["inventory"].append({"name": self.held[0], "stack": self.held[1]})
+        self.values["menu.type"] = None
+
+
+def test_read_mail_reads_each_letter_and_says_what_it_gave():
+    g = Mailbox()
+    assert call(g, "read_mail") == {"letters": [], "count": 0, "note": "no mail"} and not g.walked  # nothing to read: no walk
+    g = Mailbox("Robin", "mom2")
+    r = call(g, "read_mail")
+    assert r == {"count": 2, "letters": [
+        {"id": "Robin", "title": "A Gift From Robin", "text": "Hey there! Some wood. -Robin", "got": {"Wood": 50}},
+        {"id": "mom2", "text": "Dear @, money.", "money": 500}]}
+    assert g.walked == ["Farm", [(68, 16)], [(68, 16)]] and not g.values["game.mailbox"]

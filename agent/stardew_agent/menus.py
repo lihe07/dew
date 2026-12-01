@@ -72,6 +72,7 @@ class Menus:
         await self.settle(120)
 
     async def _close_letter(self) -> None:
+        await self.step(120, "menu == null or menu.type != 'LetterViewerMenu' or menu.raw.scale >= 1")  # it ignores clicks while it opens
         for _ in range(15):
             letter = await self.read({"type": "menu.type", "page": "menu.raw.page", "pages": "menu.raw.mailMessage.count",
                                       "items": {"from": "menu.raw.itemsToGrab", "where": "item != null", "select": ["bounds.Center"]}, "quest": "menu.raw.questID", "parts": "menu.components"})
@@ -95,6 +96,85 @@ class Menus:
                 continue
             await self.press("Escape", after=15)
         await self.settle(120)
+
+    async def read_mail(self) -> dict:
+        """Walk to the Farm's mailbox and read each letter in it, one per opening, as the game shows it: taking what's attached and
+        accepting quests. Returns {"letters": [{"id", "title", "text", "got", "money", "learned", "quest"}], "count"}, plus "stopped"
+        when a letter's attachment didn't fit (that menu is left open)."""
+        menu = await self.read({"type": "menu.type", "source": "menu.raw.source"})
+        got: dict[str, int] = {}
+        if menu["type"] == "ItemGrabMenu" and menu["source"] == 4:  # what an earlier letter held, left when the backpack was full
+            before = await self._mail_snapshot()
+            await self.container("take")
+            await self.close_menu()
+            got = self._gained(before, await self._mail_snapshot())
+        opened = menu["type"] == "LetterViewerMenu"  # one left open, say by an earlier call: read it first
+        if not opened and not await self.read("game.mailbox.count"):
+            return {"letters": [], "count": 0, **({"got": got} if got else {"note": "no mail"})}
+        letters: list[dict] = []
+        stopped = None
+        for _ in range(40):
+            before = await self._mail_snapshot()
+            if not opened:
+                left, first = await self.read(["game.mailbox.count", "game.mailbox[0]"])
+                if not left:
+                    break
+                await self.ready()
+                if await self.read("location.name") != "Farm":
+                    await self.go("Farm")
+                await self.interact([tuple(await self.read("player.mailbox_tile"))])
+                if await self.read("menu.type") != "LetterViewerMenu":
+                    if await self.read("game.mailbox.count") < left:  # an entry with no letter to show
+                        letters.append({"id": first, "text": "", "note": "it had no letter to show"})
+                        continue
+                    raise ActionError("the mailbox didn't open")
+            opened = False
+            letter = await self._letter()
+            try:
+                await self._close_letter()
+            except ActionError:  # its item didn't come: leaving the letter hands it over as a full backpack does, in a menu
+                await self.press("Escape", after=15)
+                await self.settle(120)
+                if await self.read("menu.type") == "LetterViewerMenu":
+                    stopped = "the letter wouldn't close; look at it with screen.look()"
+            after = await self._mail_snapshot()
+            gained = self._gained(before, after)
+            quests = [q for q in after["quests"] if q not in before["quests"]]
+            letters.append({**letter, **({"got": gained} if gained else {}), **({"quest": ", ".join(quests)} if quests else {})})
+            if stopped:
+                break
+            if await self.read("menu.type == 'ItemGrabMenu' and menu.raw.source == 4"):  # it didn't fit: the game holds it in a menu
+                left = [label(s["item"]) for grid in await self.read("menu.inventories") if not grid["player"] for s in grid["slots"] if s.get("item")]
+                letters[-1]["left"] = left
+                stopped = f"your inventory is full, so {', '.join(left)} waits in the open menu: item.trash() a stack, then read_mail() again takes it"
+                break
+        return {"letters": letters, "count": len(letters), **({"got": got} if got else {}), **({"stopped": stopped} if stopped else {})}
+
+    @staticmethod
+    def _gained(before: dict, after: dict) -> dict[str, int]:
+        return {n: c - before["items"].get(n, 0) for n, c in after["items"].items() if c > before["items"].get(n, 0)}
+
+    async def _mail_snapshot(self) -> dict:
+        items: dict[str, int] = {}
+        for i in await self.inventory():
+            items[i["name"]] = items.get(i["name"], 0) + i["stack"]
+        return {"items": items, "quests": [q["title"] for q in await self.read({"from": "player.quests", "select": ["title"]})]}
+
+    async def _letter(self) -> dict:
+        """The open LetterViewerMenu: its id (the mail key), title, whole text (every page), and what it gave on opening."""
+        raw = await self.read({"id": "menu.raw.mailTitle", "pages": "menu.raw.mailMessage", "money": "menu.raw.moneyIncluded",
+                               "recipe": "menu.raw.learnedRecipe", "kind": "menu.raw.cookingOrCrafting"})
+        text = " ".join(" ".join(p.replace("^", " ").split()) for p in raw["pages"] or [])
+        out: dict = {"id": raw["id"]}
+        data = await self.read({"$data": "Mail", "key": raw["id"]})  # the letter as written (None if it isn't a key); a title follows [#]
+        if isinstance(data, str) and "[#]" in data:
+            out["title"] = data.split("[#]", 1)[1].strip()
+        out["text"] = text
+        if raw["money"]:
+            out["money"] = raw["money"]
+        if raw["recipe"]:
+            out["learned"] = f"{raw['recipe']} ({'cooking' if 'cook' in str(raw['kind']).lower() else 'crafting'} recipe)"
+        return out
 
     async def open_tab(self, tab: str) -> None:
         await self.ready()

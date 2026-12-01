@@ -152,6 +152,12 @@ class World(Api):
             await g.pass_event()
         return await with_menu(g, None)
 
+    @action
+    async def read_mail(self, ctx: Any) -> Any:
+        """Walk to the Farm's mailbox and read every letter in it, taking attached items and accepting quests. Returns {"letters": [...],
+        "count": n}: each letter's "text", and "title", "got", "money", "learned", "quest" when it has them."""
+        return await with_menu(ctx.game, await ctx.game.read_mail())
+
     @setting
     async def guard(self, ctx: Any, fight: Any = "near", flee_below: Any = 0.3, avoid: Any = ()) -> Any:
         """How the combat reflex treats monsters during every action from now on in this script."""

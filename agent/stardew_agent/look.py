@@ -158,7 +158,7 @@ async def state(g: Game) -> dict:
         "luck": luck_text(s["luck"]),
         "skills": s["skills"], "free_inventory_slots": s["slots"], "buffs": s["buffs"],
         "farm_crops": f"{len(crops)} planted, {sum(1 for c in crops if c['thirsty'])} thirsty, {sum(1 for c in crops if c['ready'])} ready, {sum(1 for c in crops if c['dead'])} dead",
-        "mail": f"{s['mail']} letter(s) in the mailbox at {s['mail_at']} on the Farm" if s["mail"] else None,
+        "mail": f"{s['mail']} letter(s) in the mailbox at {s['mail_at']} on the Farm (read_mail())" if s["mail"] else None,
         "festival_today": True if t.get("festival") else None, "at_festival": s["festival"], "birthday_today": t.get("birthday"), "mine_level": s["level"],
         "quests": [q["title"] + (" (complete: collect the reward in the journal)" if q["complete"] else "") for q in s["quests"]],
         "menu": await describe_menu(g) if s["state"].get("menu") else None,
