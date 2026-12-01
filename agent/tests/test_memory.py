@@ -289,11 +289,12 @@ def test_the_night_is_held_at_its_first_screen_while_the_planner_plans(tmp_path,
     sent = {}
     d.dataset = NS(metric=lambda name, value: sent.update({name: value}), take_spent=lambda: (0.004, {"qwen": 0.003, "deepseek": 0.001}))
     from stardew_agent.script import Idle
-    d.agent.runner = NS(idle_time=Idle(minutes=50, seconds=35.2, notified=2))
+    d.agent.runner = NS(idle_time=Idle(minutes=50, seconds=35.2, notified=2, by_cause={"morning": 20, "after_end": 30}, waits=1))
     asyncio.run(d.night(DATE, {"money": 500, "skills": {"farming": 4}, "year": 1, "season": "Summer", "day": 3}, 1000))
     assert order == ["hold", "plan: money 500g -> 500g (+0g); farming level 4 -> 5; the night: shipping earned 300g", "screens"]  # no pause: the screen holds the night
     assert "professions chosen: 1: Tiller" in diary(d)[-1]["summary"]  # the diary ends with what the whole night brought
-    assert sent == {"cost_usd": 0.004, "turns": 3, "idle_game_minutes": 50, "idle_seconds": 35.2, "notify_wakes": 2, "game_day": 31, "gold_earned": 0,
+    assert sent == {"cost_usd": 0.004, "turns": 3, "idle_game_minutes": 50, "idle_seconds": 35.2, "notify_wakes": 2, "idle_waits": 1,
+                    "idle_morning": 20, "idle_after_end": 30, "idle_after_failure": 0, "idle_after_stop": 0, "game_day": 31, "gold_earned": 0,
                     "money": 500, "bundles_done": 3, "cc_rooms_done": 1}
 
 

@@ -244,6 +244,11 @@ class Idle:
     minutes: int = 0  # game minutes
     seconds: float = 0.0
     notified: int = 0
+    by_cause: dict[str, int] = field(default_factory=dict)  # game minutes, by what left nothing running (CAUSES)
+    waits: int = 0  # wait() calls with nothing running
+
+
+CAUSES = ("morning", "after_end", "after_failure", "after_stop")  # before the day's first script; a script ended with nothing queued, raised, or was stopped
 
 
 class Runner:
@@ -273,6 +278,7 @@ class Runner:
         self.waiting: list[tuple[str, str]] = []  # scripts in slots 2 and 3: (source, goal)
         self.printed: list[tuple[float, str]] = []  # what the script printed (and when), until the agent reads it
         self.idle_time = Idle()  # the day's time with nothing running, and its notify() wake-ups
+        self.idle_cause = "morning"  # what left nothing running now (one of CAUSES)
         self.print_wakes = False  # print() wakes the agent like notify() (a setting, to compare)
 
     # --- control -------------------------------------------------------------------------------------------
@@ -561,6 +567,7 @@ class Runner:
         if self.script is script:
             self.script = None
         how, *rest = script.outcome or ("killed", "it ended without saying how")
+        self.idle_cause = {"done": "after_end", "error": "after_failure"}.get(how, "after_stop")
         if how == "done" and self.waiting:  # the next one goes on at once: the agent queued it
             asyncio.get_running_loop().create_task(self._start_next())
             return
@@ -778,7 +785,7 @@ class Runner:
             return
         stop = asyncio.Event()
         work = asyncio.ensure_future(self.ctx.while_idle(stop)) if self.ctx.while_idle else None
-        counted, since, clock = not self.ctx.finished, time.monotonic(), await self._clock()
+        counted, since, clock, cause = not self.ctx.finished, time.monotonic(), await self._clock(), self.idle_cause
         try:
             await self._changed.wait()
         finally:
@@ -787,6 +794,7 @@ class Runner:
                 if clock is not None and now is not None and now >= clock:  # passing out meanwhile jumps to the next morning
                     self.idle_time.seconds += time.monotonic() - since
                     self.idle_time.minutes += now - clock
+                    self.idle_time.by_cause[cause] = self.idle_time.by_cause.get(cause, 0) + now - clock
             if work:
                 stop.set()
                 try:

@@ -133,7 +133,7 @@ class Agent:
         self.log.clear()
         self.usage = Usage()
         self.runner.count = 0
-        self.runner.idle_time = Idle()
+        self.runner.idle_time, self.runner.idle_cause = Idle(), "morning"
         self._mapped = None  # a new day starts with the full map
 
     def tell(self, text: str) -> None:
@@ -296,6 +296,7 @@ class Agent:
         """Handle run, drop, and wait."""
         if name == "wait":
             if self.runner.idle:  # nothing would wake you, so a timer does (the guard keeps the farmer safe meanwhile)
+                self.runner.idle_time.waits += 1
                 try:
                     clock, place = await self.ctx.game.read(["time.clock", "location.name"])
                 except BridgeError:

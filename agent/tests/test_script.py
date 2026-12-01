@@ -259,6 +259,7 @@ def test_notify_wakes_the_agent_while_the_script_goes_on_and_idle_time_is_counte
     why, running = asyncio.run(go())
     assert why == ["the script notified you: the Leek spot is here (it's still running)"] and running
     assert (r.idle_time.minutes, r.idle_time.notified) == (40, 1) and r.idle_time.seconds > 0
+    assert r.idle_time.by_cause == {"morning": 40} and r.idle_cause == "after_end"  # before the first script; then it ended
 
 
 def test_scripts_queue_in_three_slots_and_their_line_is_followed(make_runner, acts):
