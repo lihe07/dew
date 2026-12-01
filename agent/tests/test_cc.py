@@ -74,6 +74,8 @@ def test_give_says_why_it_cant_start():
     assert asyncio.run(g.give_bundles("Spring Foraging"))["note"] == "Spring Foraging is already done"
     assert asyncio.run(g.give_bundles()) == {"given": [], "count": 0, "completed": [], "rooms_done": 0,
                                              "note": "you carry nothing the open bundles need (cc.missing says what they take)"}
+    g.values["inventory"] = [stack("Wood", 99)]  # Construction's room isn't open yet
+    assert "what you carry for Wood x99, Wood x99 (Construction) waits for its room" in asyncio.run(g.give_bundles())["note"]
 
 
 class Scroll(Game):
@@ -139,7 +141,8 @@ def test_the_planner_reads_what_each_unfinished_bundle_still_takes_and_what_the_
     class G:
         async def bundles(self):
             return [{"area": 1, "room": "Crafts Room", "name": "Spring Foraging", "done": False, "slots": 4, "open": True,
-                     "items": [it("Wild Horseradish", True), it("Daffodil"), it("Leek"), it("Dandelion", True)]}]
+                     "items": [it("Wild Horseradish", True), it("Daffodil"), it("Leek"), it("Dandelion", True)]},
+                    {"area": 0, "room": "Pantry", "name": "Spring Crops", "done": False, "slots": 4, "open": False, "items": [it("Parsnip")]}]
 
         async def inventory(self):
             return [{"name": "Leek", "stack": 2, "quality": 0}]
@@ -152,6 +155,7 @@ def test_the_planner_reads_what_each_unfinished_bundle_still_takes_and_what_the_
     text = asyncio.run(d.community_center())
     assert "Closed: the Community Center is still locked." in text
     assert "- Crafts Room / Spring Foraging: 2 more of: Daffodil, Leek; in the backpack now: Leek" in text
+    assert "- Pantry / Spring Crops (room not open yet; rooms open as bundles are done): Parsnip" in text  # v14 tried to give a Parsnip
 
 
 def test_give_reads_the_crafts_rooms_scroll_when_that_is_the_next_step():

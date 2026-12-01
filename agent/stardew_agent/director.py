@@ -183,6 +183,9 @@ class Director:
             given = sum(i["given"] for i in b["items"])
             needs = [wants(i) for i in b["items"] if not i["given"]]
             held = [wants(i) for i in coverable(b, items)]
+            if not b["open"]:  # its room's scroll isn't up: cc.give() takes nothing for it yet
+                lines.append(f"- {b['room']} / {b['name']} (room not open yet; rooms open as bundles are done): {', '.join(needs)}")
+                continue
             lines.append(f"- {b['room']} / {b['name']}: {max(0, b['slots'] - given)} more of: {', '.join(needs)}"
                          + (f"; in the backpack now: {', '.join(held)}" if held else ""))
         return "\n".join(lines)

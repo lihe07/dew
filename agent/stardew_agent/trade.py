@@ -362,6 +362,9 @@ class Trade:
                 out["note"] = f"{found['name']} is already done"
             else:
                 out["note"] = "nothing you carry goes in" if todo else "you carry nothing the open bundles need (cc.missing says what they take)"
+                if later := [f"{', '.join(wants(i) for i in found_)} ({b['name']})" for b in rows if not b["open"] and (found_ := coverable(b, items))]:
+                    out["note"] += ("; what you carry for " + "; ".join(later) + " waits for its room, which opens as more bundles are done: "
+                                    "keep it (a chest is fine) and finish an open bundle first")
         if left:
             out["note"] = left
         if stopped:
