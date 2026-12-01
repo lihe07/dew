@@ -123,7 +123,8 @@ def reply(*blocks, stop="tool_use"):
     """A model reply. One which runs a script also waits, as a agent does when it has nothing else to do meanwhile."""
     blocks = list(blocks)
     if any(getattr(b, "name", "") == "run" for b in blocks) and not any(getattr(b, "name", "") == "wait" for b in blocks):
-        blocks.append(call("wait", id="wait"))
+        # the first wait() with nothing queued after the running script is refused (queue first); the second is taken
+        blocks += [call("wait", id="wait"), call("wait", id="wait2")]
     return NS(content=blocks, stop_reason=stop, usage=None)
 
 

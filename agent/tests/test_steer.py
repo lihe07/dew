@@ -80,3 +80,15 @@ def test_the_planners_first_script_runs_before_the_agent_thinks(make_agent, acts
     b, ctx, sent = make_agent([reply(call("wait", id="w"))])
     asyncio.run(play(b, opening="water()"))
     assert names(acts)[0] == "water"
+
+
+@needs_wasm
+def test_waiting_with_nothing_queued_after_the_running_script_asks_to_queue_first(make_agent, acts):
+    """Half of the idle time was a script ending with nothing queued: the first wait() then is refused, the second taken."""
+    from conftest import run_call
+
+    acts.seconds["water"] = 0.6
+    b, ctx, sent = make_agent([reply(run_call("water()"))])
+    asyncio.run(play(b))
+    said = str([s.messages for s in sent])
+    assert "not waiting yet: nothing is queued after" in said and "'text': 'waiting'" in said

@@ -313,6 +313,13 @@ class Agent:
                                    "the farmer passes out wherever he is. Run a script now: more work, or sleep() (it walks home first)", ok=False)
                 self._alarm = asyncio.get_running_loop().call_later(IDLE_WAKE, self.runner.wake, "an hour went by with nothing running")
                 return Outcome("nothing is running: you'll be woken in about an hour of game time (run a script to act sooner)")
+            running = self.runner.script
+            if running is not None and not self.runner.waiting and getattr(self, "_asked_to_queue", None) is not running:
+                # the queue's about to run dry: when this script ends, the farmer waits while you think (half of all idle time)
+                self._asked_to_queue = running
+                return Outcome("not waiting yet: nothing is queued after the running script, so when it ends the farmer stands idle while "
+                               "you think. Queue what comes after it now (run(..., slot=\"next\")), then wait(). If there's truly nothing "
+                               "to queue, wait() again.", ok=False)
             return Outcome("waiting")
         if name == "drop":
             slot = args.get("slot")
