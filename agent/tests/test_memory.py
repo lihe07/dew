@@ -300,3 +300,10 @@ def test_the_planners_web_without_a_question_is_told_so(tmp_path):
     planner = Planner(None, "m", tmp_path / "planner.json", research=NS(answer=lambda q: None))
     for args in ({}, {"question": None}, {"question": "  "}):
         assert asyncio.run(planner._tool("web", args, Memory())) == "web takes a question"
+
+
+def test_the_days_record_keeps_a_wake_ups_status_not_its_map():
+    from stardew_agent.planner import record
+
+    day = [{"role": "user", "content": [{"type": "text", "text": "Farmer: 9:00am Farm (64,15) energy 200\nBackpack: Hoe\nMap of Farm around you:\n" + "#" * 500}]}]
+    assert record(day) == "[Farmer: 9:00am Farm (64,15) energy 200]"

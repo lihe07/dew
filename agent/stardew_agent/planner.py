@@ -48,6 +48,8 @@ def record(messages: list[dict]) -> str:
             kind = b.get("type")
             if kind == "text" and b["text"].strip():
                 said = b["text"].strip()
+                if m["role"] == "user" and said.startswith("Farmer:"):  # a wake-up's observation: its status line is enough (not the map)
+                    said = said.split("\n", 1)[0]
                 lines.append(f"AGENT: {said[:SAID]}" if m["role"] == "assistant" else f"[{said[:RESULT]}]")
             elif kind == "tool_use":
                 args = b.get("input") or {}

@@ -12,4 +12,6 @@ Tools:
 - `docs(topic)`, `search_docs(pattern)`: the agent's documentation, the same the agent reads: game guides (`docs("guides")`, `docs("strategy")`) and what the agent's SDK can do (`docs("scripts")`). Read the guides before planning something new, and point the agent at the doc it needs in the plan (like `docs("guides#Greeting everyone")`). They cost nothing but time.
 - `plan`: finish the night with the diary, the goals as they stand now, and the plan for tomorrow. Call it exactly once, last.
 
+Every round of tool calls sends the whole night's conversation again, so batch: make all your memory edits in one response (several `remember`/`forget` calls at once), and your lookups in one or two. A night should take a few rounds, not dozens.
+
 Keep the goals as a short document you rewrite each night (under 400 words), not a log: the diary records what happened. Keep the plan under 300 words.
