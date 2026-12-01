@@ -237,6 +237,15 @@ class Script:
         return Stopped(why)
 
 
+@dataclass
+class Idle:
+    """A day's time with nothing running (the farmer waits on the agent), and how often notify() woke it."""
+
+    minutes: int = 0  # game minutes
+    seconds: float = 0.0
+    notified: int = 0
+
+
 class Runner:
     """Plays scripts in sandboxed processes, one action at a time, keeps the farmer safe and busy, and wakes the agent when a script ends."""
 
@@ -263,6 +272,7 @@ class Runner:
         self._listening = False
         self.waiting: list[tuple[str, str]] = []  # scripts in slots 2 and 3: (source, goal)
         self.printed: list[tuple[float, str]] = []  # what the script printed (and when), until the agent reads it
+        self.idle_time = Idle()  # the day's time with nothing running, and its notify() wake-ups
 
     # --- control -------------------------------------------------------------------------------------------
 
@@ -427,6 +437,11 @@ class Runner:
                         raise Kill(f"it logged over {MAX_LOG_CHARS} characters")
                     if script.query:  # a query's prints are its answer, not messages
                         script.output.append(logged)
+                    elif message.get("notify"):  # notify(): the script wants the agent now, and goes on
+                        self._note("notified: " + logged, "log")
+                        self.printed.append((time.monotonic(), logged))
+                        self.idle_time.notified += 1
+                        self.wake(f"the script notified you: {logged[:200]} (it's still running)")
                     else:
                         self._note("printed: " + logged, "log")
                         self.printed.append((time.monotonic(), logged))  # it waits for the next wake-up: a print doesn't wake the agent
@@ -747,6 +762,14 @@ class Runner:
                 return h.get("walk")
         return h["walk"]
 
+    async def _clock(self) -> int | None:
+        """The game clock in minutes since midnight, or None if it can't be read."""
+        try:
+            c = await self.ctx.game.read("time.clock")
+        except (BridgeError, ActionError):
+            return None
+        return c // 100 * 60 + c % 100 if isinstance(c, int) else None
+
     async def _idle(self) -> None:
         """Keep the farmer busy until a script starts."""
         self._changed.clear()
@@ -754,9 +777,15 @@ class Runner:
             return
         stop = asyncio.Event()
         work = asyncio.ensure_future(self.ctx.while_idle(stop)) if self.ctx.while_idle else None
+        counted, since, clock = not self.ctx.finished, time.monotonic(), await self._clock()
         try:
             await self._changed.wait()
         finally:
+            if counted and not self.ctx.finished:  # after bed, the night isn't idle time
+                now = await self._clock()
+                if clock is not None and now is not None and now >= clock:  # passing out meanwhile jumps to the next morning
+                    self.idle_time.seconds += time.monotonic() - since
+                    self.idle_time.minutes += now - clock
             if work:
                 stop.set()
                 try:

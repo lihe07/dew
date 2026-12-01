@@ -20,7 +20,7 @@ from . import docs, look
 from .api.screen import Screen
 from .look import news, status
 from .memory import MAX_KEY, MAX_VALUE, Memory
-from .script import Context, Outcome, Rejected, Runner, Step
+from .script import Context, Outcome, Rejected, Runner, Step, Idle
 
 REMEMBER = {"name": "remember", "description": "Keep a fact for future days, by a short dotted key (like shop.pierre.hours, plan.tomorrow, farm.chest); this sets or replaces it. Your memory is all you keep besides the planner's diary and plan; it's shown every morning.",
             "input_schema": {"type": "object", "additionalProperties": False, "required": ["key", "value"], "properties": {
@@ -133,6 +133,7 @@ class Agent:
         self.log.clear()
         self.usage = Usage()
         self.runner.count = 0
+        self.runner.idle_time = Idle()
         self._mapped = None  # a new day starts with the full map
 
     def tell(self, text: str) -> None:

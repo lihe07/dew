@@ -44,6 +44,8 @@ seeds = [i for i in items if "Seeds" in i.name]
 ## print
 `print(*parts, sep=" ")` leaves you a note, and the script carries on. A note doesn't wake you: it comes with the next wake-up (the script ending or raising, the next queued script starting). So when a script finds something you must decide on, end it there (or raise) rather than print and go on; and don't print every step: every action's result is already reported to you.
 
+`notify(*parts, sep=" ")` is print that wakes you at once, while the script carries on: for a finding you'd act on before the script ends (queue the next script, or replace this one in slot 1). Every notify costs you a turn, so never notify progress.
+
 ## The script queue
 There are 3 slots: slot 1 runs, slots 2 and 3 wait their turn.
 - `run(..., slot="next")` (the default) appends to the queue, or starts the script at once if nothing runs. A full queue refuses it.
@@ -58,6 +60,7 @@ When no script runs, the farmer isn't frozen: it keeps watch, fights monsters wh
 
 ## What wakes you
 - the script ends, raises (uncaught), or is killed;
+- the script calls `notify(...)` (it goes on running);
 - the next queued script starts (so you can queue what comes after it);
 - the player writes to you (marked PLAYER), or takes control and gives it back;
 - the day ends (sleep or passing out).

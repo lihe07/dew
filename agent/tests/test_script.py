@@ -240,6 +240,27 @@ def test_a_print_waits_for_the_next_wake_up(make_runner, acts):
     assert not any("sent messages" in w for w in why)  # one wake-up, for the end
 
 
+def test_notify_wakes_the_agent_while_the_script_goes_on_and_idle_time_is_counted(make_runner, acts):
+    acts.seconds["fish"] = 0.6
+    r, ctx = make_runner()
+
+    async def go():
+        r.start()
+        await asyncio.sleep(0.1)
+        ctx.game.values["time.clock"] = 940  # 40 game minutes waited on the agent before the first script
+        await r.run("notify('the Leek spot is here')\nfish(3)", "test")
+        await until(lambda: r._why)
+        _, _, why = r.take()
+        running = r.script is not None
+        await until(lambda: r.script is None, 3)
+        await r.halt("test over")
+        return why, running
+
+    why, running = asyncio.run(go())
+    assert why == ["the script notified you: the Leek spot is here (it's still running)"] and running
+    assert (r.idle_time.minutes, r.idle_time.notified) == (40, 1) and r.idle_time.seconds > 0
+
+
 def test_scripts_queue_in_three_slots_and_their_line_is_followed(make_runner, acts):
     acts.seconds["Mine.descend"] = 0.3
     r, _ = make_runner()

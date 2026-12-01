@@ -198,6 +198,11 @@ class Director:
         d.metric("cost_usd", spent)
         self.show("info", f"the day cost ${spent:.4f}" + (f" ({', '.join(f'{m} ${c:.4f}' for m, c in sorted(by.items(), key=lambda x: -x[1]))})" if by else ""))
         d.metric("turns", self.agent.usage.turns)
+        idle = self.agent.runner.idle_time  # time the farmer waited on the agent with nothing running, and notify() wake-ups
+        d.metric("idle_game_minutes", idle.minutes)
+        d.metric("idle_seconds", round(idle.seconds, 1))
+        d.metric("notify_wakes", idle.notified)
+        self.show("info", f"idle: {idle.minutes} game minutes ({idle.seconds:.0f}s) with nothing running; notify() woke the agent {idle.notified} times")
         d.metric("game_day", (start["year"] - 1) * 112 + SEASONS.index(str(start["season"]).lower()) * 28 + start["day"])
         if now:
             d.metric("gold_earned", now["money"] - start["money"])  # after the night, so the shipping income counts
