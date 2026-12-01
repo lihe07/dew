@@ -168,3 +168,25 @@ def test_an_upload_is_tried_again_while_the_server_is_down_for_a_moment(monkeypa
 
     tried, failed = asyncio.run(go())
     assert tried == ["metrics"] * 4 and failed == 2  # the first metric got through on its third try; the version's and the 422 didn't
+
+
+def test_the_wake_up_map_is_full_in_a_new_place_and_near_in_the_same_one(monkeypatch):
+    from stardew_agent import look
+
+    radii, place = [], ["Farm"]
+
+    async def tile_map(g, radius):
+        radii.append(radius)
+        return {"location": place[0], "map": "@", "notable": []}
+
+    async def read(what):
+        return place[0]
+
+    monkeypatch.setattr(look, "tile_map", tile_map)
+    b = Agent(Context(NS(read=read)), api_key="x", model="m", system="s")
+    for where in ["Farm", "Farm", "Town", "Town", "Farm"]:
+        place[0] = where
+        asyncio.run(b._map())
+    b.reset()  # a new day starts with the full map
+    asyncio.run(b._map())
+    assert radii == [10, 5, 10, 5, 10, 10]

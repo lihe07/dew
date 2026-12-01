@@ -47,7 +47,8 @@ SEARCH_DOCS = {"name": "search_docs", "description": "Search all the documentati
                "input_schema": {"type": "object", "additionalProperties": False, "required": ["pattern"], "properties": {"pattern": {"type": "string", "maxLength": 200}}}}
 WAIT = {"name": "wait", "description": "Let the script run and end your turn. You're woken when it ends or needs you.", "input_schema": {"type": "object", "properties": {}}}
 TOOLS = [REMEMBER, FORGET, RUN, DROP, QUERY, SCREENSHOT, WEB, DOCS, SEARCH_DOCS, WAIT]
-MAP_RADIUS = 10  # tiles each way in the map at every wake-up
+MAP_RADIUS = 10  # tiles each way in the map at a wake-up in a new place (or the day's first)
+NEAR_RADIUS = 5  # and at a wake-up in the same place as the last full map: a quarter of the tokens
 IDLE_WAKE = 45  # real seconds a wait() with nothing running lasts: about an hour of game time at normal speed
 NO_IMAGES = "(no image: this model can't take images, so screenshots are off; here.map() and here.find() say what's around)"
 
@@ -97,6 +98,7 @@ class Agent:
         self.is_claude = "claude" in model
         self.images = True  # whether the model takes images; the first request it refuses for one turns them off
         self._alarm: asyncio.TimerHandle | None = None  # wakes a wait() with nothing running
+        self._mapped: str | None = None  # the place the last full map was of
         self._steps: asyncio.Queue[Step] = asyncio.Queue()
         self._wake = asyncio.Event()  # the runner needs the agent
         self._stop = asyncio.Event()  # the director ended the turn
@@ -109,6 +111,7 @@ class Agent:
         self.messages.clear()
         self.usage = Usage()
         self.runner.count = 0
+        self._mapped = None  # a new day starts with the full map
 
     def tell(self, text: str) -> None:
         """Queue a message for the agent's next wake-up, without waking it (the director's notes)."""
@@ -326,9 +329,12 @@ class Agent:
         return f"Backpack ({free} free): {', '.join(one(i) for i in items)}\n"
 
     async def _map(self) -> str:
-        """A text map of the farmer's surroundings, and the named things on it, for every wake-up (the agent wakes rarely, so it's worth the tokens)."""
+        """A text map of the farmer's surroundings, and the named things on it, for every wake-up: the full one in a new place, a near
+        one in the place the last full map showed (every wake-up's map is sent again on every later turn, so it's kept small)."""
         try:
-            m = await look.tile_map(self.ctx.game, MAP_RADIUS)
+            place = await self.ctx.game.read("location.name")
+            m = await look.tile_map(self.ctx.game, MAP_RADIUS if place != self._mapped else NEAR_RADIUS)
+            self._mapped = place
         except Exception:  # between locations, or in a menu: the status says enough
             return ""
         nearby = "; ".join(m.get("notable", [])[:15])
