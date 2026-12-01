@@ -173,3 +173,13 @@ def test_a_menu_an_action_just_opened_stays_open():
         g.close_menu = close
         assert asyncio.run(g.auto_close()) is False and not g.d.closed, kind
         assert asyncio.run(g.auto_close(leftovers=True)) is True and g.d.closed, kind
+
+
+def test_a_bedroom_door_that_wont_open_yet_is_a_wall_for_every_walk():
+    driver = FakeDriver([{"status": "arrived"}], state={"location.actions": [{"action": "Door Maru", "x": 5, "y": 9}, {"action": "Door Robin Demetrius", "x": 8, "y": 9}],
+                                                         "player.friends": [{"name": "Maru", "hearts": 0}]})
+    walk(driver)
+    assert all([5, 9] in op["blocked"] for op in driver.ops("path"))
+    driver = FakeDriver([{"status": "arrived"}], state={"location.actions": [{"action": "Door Maru", "x": 5, "y": 9}], "player.friends": [{"name": "Maru", "hearts": 2}]})
+    walk(driver)
+    assert all([5, 9] not in op["blocked"] for op in driver.ops("path"))  # at 2 hearts it opens

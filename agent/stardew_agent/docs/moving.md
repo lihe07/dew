@@ -44,7 +44,7 @@ Every location has its own grid of tiles. x grows to the right, y grows *downwar
 Tiles in another place than here raise `ActionFailed` (`those tiles are in X, and you're in Y: go there first`), except as a `go` target. Your own tile is `farmer.tile` (and in the status line, `Farm (64,15)`); the map in each wake-up is drawn around you (`@`) with its coordinates; `here.info(tile)` says what's on a tile (`docs("facts#Here.info")`).
 
 ## Place names
-Places are named only by their exact game location name (case doesn't matter): there's no guessing. An unknown name raises `ActionFailed` with a "did you mean" list of the nearest names. `places` lists every location (`for p in places: print(p.name, p.title)`), and `here.exits` the ways out of this one, each named where it leads.
+Places are named by their game location name (case doesn't matter), or by their title when only one place has it (`go("Cindersap Forest")` is `go("Forest")`): there's no other guessing. An unknown name raises `ActionFailed` with a "did you mean" list of the nearest names. `places` lists every location (`for p in places: print(p.name, p.title)`), and `here.exits` the ways out of this one, each named where it leads.
 
 Common game names:
 | name | what |

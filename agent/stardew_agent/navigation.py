@@ -137,7 +137,9 @@ class Navigation:
         """
         goals = [list(g) for g in goals]
         force = [list(f) for f in force]
-        stuck: list = [list(t) for t in blocked]  # where walking failed or a door stayed shut (and doors known to be locked)
+        stuck: list = [list(t) for t in blocked]  # where walking failed or a door stayed shut; forgotten when nothing else gets through
+        # bedroom doors that won't open yet are walls for the whole walk: trying one only says "not good enough friends", again and again
+        walls = [list(t) for t, _, _ in await self._locked_doors()]
         trouble = waits = fights = monsters = segments = 0
         stop_for, armed = "all", None
         self._health_floor = await self.read("player.health")
@@ -149,15 +151,15 @@ class Navigation:
                     raise ActionError(f"lost sight of {what}")
             view = await self.read({"me": "player.tile", "monsters": {"from": "location.monsters", "where": "not hidden", "select": ["x", "y"]}})
             crowd = crowded(view["monsters"], goals, view["me"])
-            found = await self.d.look(d.path(goals, near, force=force, blocked=stuck + crowd, avoid=avoid))
+            found = await self.d.look(d.path(goals, near, force=force, blocked=walls + stuck + crowd, avoid=avoid))
             if found is None and crowd:
-                found = await self.d.look(d.path(goals, near, force=force, blocked=stuck, avoid=avoid))
+                found = await self.d.look(d.path(goals, near, force=force, blocked=walls + stuck, avoid=avoid))
             if found is None:
                 if stuck:
                     stuck = []
                     await self.step(45)
                     continue
-                if waits < 6 and await self.d.look(d.path(goals, near, force=force, avoid=False)):
+                if waits < 6 and await self.d.look(d.path(goals, near, force=force, blocked=walls, avoid=False)):
                     waits += 1  # someone stands in the only way through
                     await self.step(60)
                     continue

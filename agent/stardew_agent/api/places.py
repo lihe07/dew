@@ -117,10 +117,13 @@ async def every(ctx: Any) -> list[Place]:
 
 
 async def place(ctx: Any, name: Any) -> Place:
-    """The place with this game name (case doesn't matter); ActionError naming the nearest ones otherwise."""
+    """The place with this game name (case doesn't matter), or else with this title when only one place has it ("Cindersap Forest" is
+    Forest); ActionError naming the nearest ones otherwise."""
     known, wanted = await every(ctx), b.text(name, "place")
+    titled = [p for p in known if (p.f["title"] or "").lower() == wanted.lower()]
     found = (next((p for p in known if p.f["name"] == wanted), None)
-             or next((p for p in known if p.f["name"].lower() == wanted.lower()), None))
+             or next((p for p in known if p.f["name"].lower() == wanted.lower()), None)
+             or (titled[0] if len(titled) == 1 else None))
     if not found:
         raise ActionError(unknown("no place is called", name, {**{p.f["name"]: str(p) for p in known}, **{p.f["title"]: str(p) for p in known if p.f["title"]}}))
     return found
