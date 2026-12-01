@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from . import docs
-from .agent import DOCS, FORGET, REMEMBER, SEARCH_DOCS, WEB
+from .agent import DOCS, FORGET, REMEMBER, SEARCH_DOCS, WEB, marked
 from .memory import Memory, write_atomic
 from .storage import clean
 from .web import Research
@@ -81,7 +81,7 @@ class Planner:
         try:
             for _ in range(30):  # a night ends when it calls plan; this only stops a model that never does
                 response = await self.client.messages.create(
-                    model=self.model, max_tokens=8000, tools=TOOLS, system=PROMPT, messages=self.messages,
+                    model=self.model, max_tokens=8000, tools=TOOLS, system=PROMPT, messages=marked(self.messages),
                     **({"thinking": {"type": "disabled"}} if self.effort == "off" else {"extra_body": {"output_config": {"effort": self.effort}}}))
                 self.tokens += (response.usage.input_tokens or 0) + (getattr(response.usage, "cache_read_input_tokens", 0) or 0)
                 kept = [b.model_dump(exclude_none=True) for b in response.content if b.type in ("text", "tool_use")]
@@ -112,7 +112,7 @@ class Planner:
         self.messages.append({"role": "user", "content": [{"type": "text", "text": f"The night's screens: {question}! Choose a profession; it's permanent:\n" + "\n".join(options)}]})
         try:
             response = await self.client.messages.create(model=self.model, max_tokens=1000, tools=[CHOOSE], tool_choice={"type": "tool", "name": "choose"},
-                                                         system=PROMPT, messages=self.messages, thinking={"type": "disabled"})
+                                                         system=PROMPT, messages=marked(self.messages), thinking={"type": "disabled"})
             call = next(b for b in response.content if b.type == "tool_use")
             option = call.input.get("option") if isinstance(call.input, dict) else None
             if option not in (0, 1):

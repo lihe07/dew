@@ -51,6 +51,15 @@ MAP_RADIUS = 10  # tiles each way in the map at every wake-up
 NO_IMAGES = "(no image: this model can't take images, so screenshots are off; here.map() and here.find() say what's around)"
 
 
+def marked(messages: list[dict]) -> list[dict]:
+    """The conversation with a cache marker on its newest block. Some providers cache only up to markers (without one, every turn pays
+    for the whole conversation again); the others cache prefixes anyway. The stored messages stay unmarked."""
+    if not messages or not isinstance(messages[-1]["content"], list) or not messages[-1]["content"]:
+        return messages
+    *before, last = messages
+    return [*before, {**last, "content": [*last["content"][:-1], {**last["content"][-1], "cache_control": {"type": "ephemeral"}}]}]
+
+
 class ModelFailed(Exception):
     """The model can't go on: the gateway rejected the request, or the model kept returning nothing."""
 
@@ -372,7 +381,7 @@ class Agent:
         started = time.monotonic()
         for attempt in range(4):
             request = dict(
-                model=self.model, max_tokens=6000, tools=TOOLS, messages=self.messages,
+                model=self.model, max_tokens=6000, tools=TOOLS, messages=marked(self.messages),
                 system=[{"type": "text", "text": self.system, "cache_control": {"type": "ephemeral"}}],
                 **({"metadata": {"respan_params": {"custom_identifier": self.custom_id}}} if self.custom_id else {}),
                 **({"thinking": {"type": "disabled"}} if self.effort == "off" else {"extra_body": {"output_config": {"effort": self.effort}}}),

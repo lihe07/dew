@@ -132,3 +132,14 @@ def test_a_model_that_takes_no_images_loses_them_and_carries_on():
     b, calls = asyncio.run(go())
     assert len(calls) == 2 and '"image"' in calls[0] and '"image"' not in calls[1] and not b.images
     assert asyncio.run(b._screenshot({}))[0]["text"].startswith("(no image")
+
+
+def test_requests_mark_the_newest_block_for_caching_and_leave_the_conversation_alone():
+    from stardew_agent.agent import marked
+
+    stored = [{"role": "user", "content": [{"type": "text", "text": "a"}]}, {"role": "assistant", "content": [{"type": "text", "text": "b"}]},
+              {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t", "content": "c"}, {"type": "text", "text": "d"}]}]
+    sent = marked(stored)
+    assert sent[-1]["content"][-1] == {"type": "text", "text": "d", "cache_control": {"type": "ephemeral"}}
+    assert sent[:2] == stored[:2] and "cache_control" not in json.dumps(stored)  # one marker, on the request only
+    assert marked([]) == []
