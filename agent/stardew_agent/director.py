@@ -149,7 +149,7 @@ class Director:
         Returns its diary of the day."""
         if not self.planner:
             return ""
-        parts = [f"# The day, as the agent played it\n{record(self.agent.messages) or '(nothing recorded)'}",
+        parts = [f"# The day, as the agent played it\n{record(self.agent.log) or '(nothing recorded)'}",
                  f"# The day's numbers\n{summary or '(not read)'}"]
         try:
             g = self.game

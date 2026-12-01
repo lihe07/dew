@@ -26,7 +26,7 @@ def make_director(tmp_path, monkeypatch=None):
     shown = []
     save = SaveData(tmp_path / "data", "Farm_1")
     save.prepare(old_root=tmp_path / "old")
-    agent = NS(messages=[], usage=NS(turns=0), on_context=None)
+    agent = NS(messages=[], log=[], usage=NS(turns=0), on_context=None)
     d = Director(FakeGame(), agent, Context(FakeGame()), save=save, show=lambda kind, text, data=None, ok=True: shown.append((kind, text, data, ok)))
     d.shown = shown
     if monkeypatch:

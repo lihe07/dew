@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import json
 import time
 from collections.abc import AsyncIterator
@@ -100,13 +101,15 @@ class Usage:
 
 TRIM_AT = 20_000  # characters of stale context (about 5k tokens) worth one cache miss to cut
 DOCS_KEPT = 4  # turns a doc result stays whole
+NEWS_KEPT = 4  # turns a wake-up's news (every action's result) stays whole
 
 
 class Agent:
     def __init__(self, ctx: Context, *, api_key: str, model: str, system: str):
         self.ctx, self.model, self.system = ctx, model, system
         self.usage = Usage()
-        self.messages: list[dict] = []
+        self.messages: list[dict] = []  # what the model sees: old parts are cut down as they go stale
+        self.log: list[dict] = []  # the same, whole: the day as it happened, for the planner
         self.inbox: list[str] = []
         self._sent: list[tuple[float, str]] = []  # the player's messages not yet read, and when they came
         self.stop_reason: str | None = None
@@ -126,6 +129,7 @@ class Agent:
 
     def reset(self) -> None:
         self.messages.clear()
+        self.log.clear()
         self.usage = Usage()
         self.runner.count = 0
         self._mapped = None  # a new day starts with the full map
@@ -384,11 +388,13 @@ class Agent:
     # --- internals -----------------------------------------------------------------------------------------
 
     def _append(self, role: str, content: list) -> None:
-        """Add a message, joined to the last if it's from the same side, since the sides must alternate."""
-        if self.messages and self.messages[-1]["role"] == role:
-            self.messages[-1] = {"role": role, "content": [*self.messages[-1]["content"], *content]}
-        else:
-            self.messages.append({"role": role, "content": content})
+        """Add a message, joined to the last if it's from the same side, since the sides must alternate; and a copy to the log, which
+        trimming doesn't touch."""
+        for messages, blocks in ((self.messages, content), (self.log, copy.deepcopy(content))):
+            if messages and messages[-1]["role"] == role:
+                messages[-1] = {"role": role, "content": [*messages[-1]["content"], *blocks]}
+            else:
+                messages.append({"role": role, "content": blocks})
 
     def _keep(self, response: Any) -> list[dict]:
         """Choose which blocks to send back on later turns."""
@@ -447,7 +453,8 @@ class Agent:
 
     def _trim(self) -> None:
         """Cut what has gone stale, all at once when there's enough of it: every observation but the latest down to its status
-        line, and doc results from more than DOCS_KEPT turns ago down to a note. Any edit to an old block makes the rest of the
+        line, doc results from more than DOCS_KEPT turns ago down to a note, and the news of wake-ups more than NEWS_KEPT ago down
+        to the player's words and why it woke (the log keeps it all, for the planner). Any edit to an old block makes the rest of the
         context miss the cache for one request, so it waits until the stale part is big enough (TRIM_AT) to pay for that."""
         names = {b["id"]: (b["name"], b.get("input") or {}) for m in self.messages if m["role"] == "assistant" for b in m["content"] if b.get("type") == "tool_use"}
         users = [m for m in self.messages if m["role"] == "user"]
@@ -456,6 +463,9 @@ class Agent:
             for b in m["content"]:
                 if age and b.get("type") == "text" and b["text"].startswith("Farmer:") and "\n" in b["text"]:
                     cuts.append((b, b["text"].split("\n", 1)[0]))
+                elif age > NEWS_KEPT and b.get("type") == "text" and "What happened:" in b["text"]:
+                    kept = [line for line in b["text"].split("\n") if line.startswith(("PLAYER", "Woken because"))]
+                    cuts.append((b, "\n".join([f"(an earlier wake-up's news, {b['text'].count(chr(10)) + 1} lines, cut)", *kept])))
                 elif age > DOCS_KEPT and b.get("type") == "tool_result" and names.get(b["tool_use_id"], ("",))[0] in ("docs", "search_docs"):
                     name, args = names[b["tool_use_id"]]
                     text = "".join(c.get("text", "") for c in b["content"]) if isinstance(b["content"], list) else str(b["content"])

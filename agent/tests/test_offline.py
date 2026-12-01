@@ -229,3 +229,16 @@ def test_a_refused_account_stops_the_run_instead_of_crashing(tmp_path, monkeypat
 
     refused, shown, days = asyncio.run(go())
     assert "needs Respan credits" in refused and days == [1] and shown == [("error", "stopping: the gateway refused the account: needs Respan credits")]
+
+
+def test_old_news_is_cut_from_what_the_model_sees_but_the_log_keeps_it():
+    b = Agent(Context(None), api_key="x", model="m", system="s")
+    for i in range(8):
+        news = f"PLAYER: hi {i}\n\nWhat happened:\n" + "\n".join(f"09:{i}0 go Farm, step {j}" for j in range(400)) + f"\n\nWoken because: the script ended {i}"
+        b._append("user", [{"type": "text", "text": news}])
+        b._append("assistant", [{"type": "text", "text": "ok"}])
+    b._trim()  # 3 old wake-ups of about 9k characters each: past TRIM_AT, so worth a cache miss
+    texts = [m["content"][0]["text"] for m in b.messages if m["role"] == "user"]
+    assert texts[0].startswith("(an earlier wake-up's news, 405 lines, cut)") and "PLAYER: hi 0" in texts[0] and "Woken because: the script ended 0" in texts[0]
+    assert "step 399" not in texts[0] and "step 399" in texts[-1]  # the last NEWS_KEPT wake-ups stay whole
+    assert all("step 399" in m["content"][0]["text"] for m in b.log if m["role"] == "user")  # the planner's record has it all
