@@ -280,15 +280,33 @@ class Trade:
                 return ("the bundles are locked until you can read the Junimos' scrolls: the Wizard writes the morning after you read the "
                         "Crafts Room's scroll. Read his letter (read_mail(); his tower stays locked until you do), then go to the "
                         "WizardHouse (Cindersap Forest) and watch his scene")
-            return ("the bundles are locked until you can read the Junimos' scrolls: read the one in the Crafts Room "
-                    f"(go(\"CommunityCenter\"), then screen.interact({NOTES[1]})), then visit the WizardHouse when his letter comes")
+            return ("the bundles are locked until you can read the Junimos' scrolls: look at the one in the Crafts Room (cc.give() walks "
+                    "there and does it), then read the Wizard's letter the next morning and visit the WizardHouse")
         return None
+
+    async def _read_first_scroll(self) -> bool:
+        """The step that sends for the Wizard: with the door open and the scrolls unread, go and look at the Crafts Room's. Whether it was
+        taken (agents lost whole mornings looking for the scroll)."""
+        mail = set(await self.read("player.mailReceived") or [])
+        if "ccDoorUnlock" not in mail or {"seenJunimoNote", "JojaMember"} & mail or await self.read("player.reads_junimo"):
+            return False
+        await self.go("CommunityCenter")
+        await self.interact([NOTES[1]])
+        if await self.read("state.menu"):
+            await self.auto_close(leftovers=True)
+        if "seenJunimoNote" not in set(await self.read("player.mailReceived") or []):
+            raise ActionError(f"looked at the Crafts Room's scroll at {list(NOTES[1])}, but the game didn't take it as read")
+        return True
 
     async def give_bundles(self, wanted: str | None = None) -> dict:
         """At the Community Center, hand in what the bundles need (or only the bundle named) through the Junimos' scrolls: for each
         room, open its scroll, click each bundle, shift-click in the stacks the game lights up, take the rewards, close it."""
         if why := await self.cc_closed():
-            raise ActionError(why)
+            if not await self._read_first_scroll():
+                raise ActionError(why)
+            return {"given": [], "count": 0, "completed": [], "rooms_done": 0,
+                    "note": "read the Crafts Room's scroll, which you can't read yet: the Wizard writes tomorrow morning. Then read_mail() "
+                            "and go to the WizardHouse (Cindersap Forest) for his scene, and the bundles open"}
         rows, items = await self.bundles(), await self.inventory()
         if wanted is not None:
             found = next((b for b in rows if b["name"].lower() == wanted.lower()), None)

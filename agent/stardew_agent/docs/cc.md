@@ -39,7 +39,7 @@ It gives only from the backpack: bundle items kept in a chest have to be taken o
 
 Returns `{"given": ["Parsnip -> Spring Crops", "Wood x198 -> Construction"], "count": 2, "completed": ["Spring Crops"], "rooms_done": 1, "rewards": ["Speed-Gro x20"]}`: what left your backpack, by bundle, the bundles finished, and the rooms now done. `"note"` says why nothing was given (`"you carry nothing the open bundles need"`, `"Spring Crops is already done"`), or that the backpack was too full for a reward, which waits at the scroll. `"stopped"` says why it ended early, after giving some.
 
-Raises `Closed` while the Community Center is locked, or you can't read the Junimos' scrolls yet, or the named bundle's room isn't open (the message says what to do); `NotEnough` when a Vault bundle costs more than you have; `ActionFailed` for a bundle name that doesn't exist (with the nearest names).
+When the door is open but no scroll has been looked at yet, it looks at the Crafts Room's (the step that sends for the Wizard) and returns `{"given": [], "count": 0, ..., "note": ...}` saying what's next. Raises `Closed` while the Community Center is locked, or you can't read the Junimos' scrolls yet, or the named bundle's room isn't open (the message says what to do); `NotEnough` when a Vault bundle costs more than you have; `ActionFailed` for a bundle name that doesn't exist (with the nearest names).
 
 ```python
 if cc.open and cc.can_give:
@@ -51,6 +51,6 @@ A finished room plays a short scene of the Junimos restoring it; `give` waits fo
 ## Opening the Community Center
 `cc.closed` says which step you're at and what to do next (None once bundles can be handed in), and `print(cc)` shows it: check it instead of looking the steps up.
 - From Spring 5, on a day without rain, walk from the `BusStop` into `Town` between 8am and 1pm: Lewis opens the door. Until then `give` raises `Closed`.
-- Go in and read the golden scroll in the Crafts Room: `go("CommunityCenter")`, then `screen.interact((14, 23))`, and `screen.close()`: you can't read it yet, but reading it sends for the Wizard.
+- Look at the golden scroll in the Crafts Room: `cc.give()` does it (it walks there, looks, and returns with a note); by hand it's `go("CommunityCenter")`, `screen.interact((14, 23))`, `screen.close()`. You can't read it yet, but looking sends for the Wizard.
 - The next day the Wizard writes: visit the `WizardHouse` (his tower in the Cindersap Forest), and his scene teaches you the Junimos' writing. Then `cc.open` is True.
 - The Crafts Room's scroll is up first; the Pantry and the Fish Tank open after 1 bundle is done, the Boiler Room after 2, the Bulletin Board after 3, the Vault after 4.

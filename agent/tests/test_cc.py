@@ -59,7 +59,7 @@ def test_what_the_bundles_need_and_what_you_carry_for_them():
 
 def test_give_says_why_it_cant_start():
     g = Game({"player.bundles": BUNDLES, "player.mailReceived": [], "player.reads_junimo": False})
-    for mail, reads, why in [([], False, "still locked: from Spring 5"), (["ccDoorUnlock"], False, "read the one in the Crafts Room"),
+    for mail, reads, why in [([], False, "still locked: from Spring 5"),
                              (["ccDoorUnlock", "seenJunimoNote"], False, "the Wizard writes the morning after"),
                              (["ccDoorUnlock", "JojaMember"], True, "closed for good")]:
         g.values.update({"player.mailReceived": mail, "player.reads_junimo": reads})
@@ -152,3 +152,22 @@ def test_the_planner_reads_what_each_unfinished_bundle_still_takes_and_what_the_
     text = asyncio.run(d.community_center())
     assert "Closed: the Community Center is still locked." in text
     assert "- Crafts Room / Spring Foraging: 2 more of: Daffodil, Leek; in the backpack now: Leek" in text
+
+
+def test_give_reads_the_crafts_rooms_scroll_when_that_is_the_next_step():
+    class Door(Game):
+        walked = []
+
+        async def go(self, where, **kw):
+            self.walked.append(where)
+
+        async def interact(self, tiles, item=None):
+            self.walked.append(tuple(tiles[0]))
+            self.values["player.mailReceived"] = self.values["player.mailReceived"] + ["seenJunimoNote"]
+            return {}
+
+    g = Door({"player.bundles": BUNDLES, "player.mailReceived": ["ccDoorUnlock"], "player.reads_junimo": False, "state.menu": None})
+    out = asyncio.run(g.give_bundles())
+    assert g.walked == ["CommunityCenter", (14, 23)] and out["count"] == 0 and "the Wizard writes tomorrow morning" in out["note"]
+    with pytest.raises(ActionError, match="the Wizard writes the morning after"):  # read now: the next step is his letter
+        asyncio.run(g.give_bundles())
