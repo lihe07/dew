@@ -142,6 +142,12 @@ class Game(Navigation, Items, Menus, Trade, Events, People, Rest, Title):
         if leftovers and menu["type"] == "BobberBar":  # a fishing minigame left over from a stopped step: land the fish
             await self.reel_in()
             return await self.read("menu == null or menu.type != 'BobberBar'")
+        if leftovers and menu["type"] == "JunimoNoteMenu" and not menu["held"]:  # a scroll a stopped cc.give() left open (a bundle page, then the room)
+            for _ in range(3):
+                await self.close_menu()
+                if await self.read("menu.type") != "JunimoNoteMenu":
+                    break
+            return await self.read("menu == null")
         if leftovers and menu["type"] == "ShopMenu" and not menu["held"]:  # a shop left open; leaving it loses nothing
             await self.close_menu()
             return await self.read("menu == null")

@@ -165,7 +165,7 @@ def test_a_menu_an_action_just_opened_stays_open():
                 return {"source": 1, "bin": False}
             return self.closed
 
-    for kind in ("ShopMenu", "ItemGrabMenu"):
+    for kind in ("ShopMenu", "ItemGrabMenu", "JunimoNoteMenu"):  # a scroll: v15 replaced a cc.give() mid-way
         g = Game.__new__(Game)
         g.d = Menus(kind)
         async def close(discard=False, g=g):
