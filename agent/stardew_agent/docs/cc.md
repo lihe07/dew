@@ -33,6 +33,8 @@ A bundle takes an item of the quality it asks or better, so a gold Parsnip also 
 ## CommunityCenter.give
 `cc.give(bundle=None)` walks to the Community Center and, room by room, opens the room's scroll and hands in everything you carry that its open bundles need, as you would by clicking: the game takes what fits. Bundles that what you carry finishes go first, then those asking for quality, and lower qualities are given first. A need of 99 can be made up of several stacks. Rewards are taken from the scroll as you go.
 
+It gives only from the backpack: bundle items kept in a chest have to be taken out first (`chest.take(...)`, `docs("items/chests")`), so fetch them on the way: `cc.missing` says what to bring.
+
 `cc.give("Quality Crops")` (a name, any case, or a Bundle) gives only to that bundle. The Vault's bundles take gold, not items, and only `cc.give("2,500g")` pays for one; nothing else spends money.
 
 Returns `{"given": ["Parsnip -> Spring Crops", "Wood x198 -> Construction"], "count": 2, "completed": ["Spring Crops"], "rooms_done": 1, "rewards": ["Speed-Gro x20"]}`: what left your backpack, by bundle, the bundles finished, and the rooms now done. `"note"` says why nothing was given (`"you carry nothing the open bundles need"`, `"Spring Crops is already done"`), or that the backpack was too full for a reward, which waits at the scroll. `"stopped"` says why it ended early, after giving some.
