@@ -69,6 +69,9 @@ class World(Api):
     async def sleep(self, ctx: Any, force: Any = False) -> Any:
         """Go home to bed: the day ends. Before 6pm with energy to spare it refuses (a script that ends with sleep() would end the day
         whenever its work stops early); force=True goes anyway."""
+        if ctx.today and await ctx.game.read("time.total") != ctx.today:  # an earlier sleep() went to bed and the night passed
+            ctx.finished = True
+            return {"went_to_bed": "earlier: the night has passed"}
         if not force:
             s = await ctx.game.read({"clock": "time.clock", "energy": "player.energy", "max": "player.max_energy"})
             if s["clock"] < EARLY_NIGHT and s["energy"] >= SPARE_ENERGY * s["max"]:

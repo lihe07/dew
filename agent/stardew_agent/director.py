@@ -97,7 +97,7 @@ class Director:
         report = await self.report()  # a run stopped partway through a day starts it again from here, as the game does
         self.show("report", report)
         self.ended = False
-        today = await g.read("time.total")
+        today = self.ctx.today = await g.read("time.total")
         watch = asyncio.create_task(self.watch(today))
         try:
             await self.think(f"{report}\n\nStart the farmer on a short first script now (the chores you know); read and plan the rest while it runs.")

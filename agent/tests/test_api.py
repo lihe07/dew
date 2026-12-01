@@ -104,6 +104,9 @@ def test_sleep_and_a_profession_choice_end_the_day_and_raw_input_is_limited(ctx)
     ctx.game.values.update({"time.clock": 2200})  # late enough
     call(ctx, "sleep")
     assert ctx.finished
+    ctx.finished, ctx.today = False, 5
+    ctx.game.values.update({"time.total": 6, "time.clock": 600})  # the night already passed: don't sleep the next day away
+    assert call(ctx, "sleep", force=True) == {"went_to_bed": "earlier: the night has passed"} and ctx.finished
     ctx.finished = False
     ctx.game.values["menu.type"] = "LevelUpMenu"
     ctx.game.returns["choose_profession"] = {"woke_up": "Tue spring 4", "notes": []}

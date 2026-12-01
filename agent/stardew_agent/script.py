@@ -53,6 +53,7 @@ class Context:
     before_action: Callable[[], Awaitable[None]] | None = None
     shot: dict = field(default_factory=lambda: {"scale": 1.0, "cropped": False})  # the last screenshot's scale, for clicks at its pixels
     finished: bool = False  # the farmer slept: the day is over
+    today: int = 0  # the day being played (time.total); a sleep() after it has passed doesn't sleep the next one away
     last_night: dict | None = None  # what the night screens showed
     while_idle: Callable[[asyncio.Event], Awaitable[dict]] | None = None  # work done while no script runs, until the event is set
     decide: Callable[[dict, dict[str, str]], Awaitable[tuple[str | None, float]]] | None = None  # the judge for check and pick
