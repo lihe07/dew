@@ -183,3 +183,20 @@ def test_a_bedroom_door_that_wont_open_yet_is_a_wall_for_every_walk():
     driver = FakeDriver([{"status": "arrived"}], state={"location.actions": [{"action": "Door Maru", "x": 5, "y": 9}], "player.friends": [{"name": "Maru", "hearts": 2}]})
     walk(driver)
     assert all([5, 9] not in op["blocked"] for op in driver.ops("path"))  # at 2 hearts it opens
+
+
+def test_sleep_answers_its_own_question_left_open_by_an_earlier_sleep():
+    from stardew_agent.rest import Rest
+
+    class Bed(Rest):
+        values = {"menu.type == 'DialogueBox' and menu.choices != null": True, "menu.text": "Go to sleep for the night?", "time.text": "7:50 pm"}
+        answered = []
+
+        async def read(self, what):
+            return self.values.get(what)
+
+        async def dialogue(self, choice=None):
+            self.answered.append(choice)
+
+    bed = Bed()
+    assert asyncio.run(bed.sleep()) == {"went_to_bed": "7:50 pm"} and bed.answered == [0]

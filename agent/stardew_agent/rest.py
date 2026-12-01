@@ -42,6 +42,10 @@ class Rest:
 
     async def sleep(self) -> dict:
         """Go to bed. The night's screens are left for the next day (finish_night)."""
+        if await self.read("menu.type == 'DialogueBox' and menu.choices != null") and "sleep" in str(await self.read("menu.text")).lower():
+            at = await self.read("time.text")  # an earlier sleep() was stopped at its own question: answer it
+            await self.dialogue(0)
+            return {"went_to_bed": at}
         if not await self.read("state.night"):
             await self.ready()
             home, bed = await self.read(["player.home", "player.bed_tile"])
