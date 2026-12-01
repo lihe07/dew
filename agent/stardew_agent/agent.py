@@ -48,6 +48,7 @@ SEARCH_DOCS = {"name": "search_docs", "description": "Search all the documentati
 WAIT = {"name": "wait", "description": "Let the script run and end your turn. You're woken when it ends or needs you.", "input_schema": {"type": "object", "properties": {}}}
 TOOLS = [REMEMBER, FORGET, RUN, DROP, QUERY, SCREENSHOT, WEB, DOCS, SEARCH_DOCS, WAIT]
 MAP_RADIUS = 10  # tiles each way in the map at every wake-up
+IDLE_WAKE = 45  # real seconds a wait() with nothing running lasts: about an hour of game time at normal speed
 NO_IMAGES = "(no image: this model can't take images, so screenshots are off; here.map() and here.find() say what's around)"
 
 
@@ -95,6 +96,7 @@ class Agent:
         self.client = anthropic.AsyncAnthropic(api_key=api_key, base_url=GATEWAY, max_retries=4, timeout=180)
         self.is_claude = "claude" in model
         self.images = True  # whether the model takes images; the first request it refuses for one turns them off
+        self._alarm: asyncio.TimerHandle | None = None  # wakes a wait() with nothing running
         self._steps: asyncio.Queue[Step] = asyncio.Queue()
         self._wake = asyncio.Event()  # the runner needs the agent
         self._stop = asyncio.Event()  # the director ended the turn
@@ -175,7 +177,10 @@ class Agent:
                 args = call.input if isinstance(call.input, dict) else {}
                 if call.name == "web":
                     yield Step("agent", "researching", data={"question": str(args.get("question", ""))})
-                content, ok, step = await self._tool(call.name, args)
+                if call.name == "wait" and self.runner.idle and any(r["is_error"] for r in results):  # see the failure now, not in an hour
+                    content, ok, step = [{"type": "text", "text": "nothing is running and a call above failed: fix it or run something, then wait"}], False, None
+                else:
+                    content, ok, step = await self._tool(call.name, args)
                 if step:
                     yield step
                 waiting |= call.name == "wait" and ok  # only wait ends the turn: run and drop return at once
@@ -264,8 +269,9 @@ class Agent:
     async def _control(self, name: str, args: dict) -> Outcome:
         """Handle run, drop, and wait."""
         if name == "wait":
-            if self.runner.idle:  # nothing would wake you
-                return Outcome("nothing is running, so nothing would wake you: run a script first", ok=False)
+            if self.runner.idle:  # nothing would wake you, so a timer does (the guard keeps the farmer safe meanwhile)
+                self._alarm = asyncio.get_running_loop().call_later(IDLE_WAKE, self.runner.wake, "an hour went by with nothing running")
+                return Outcome("nothing is running: you'll be woken in about an hour of game time (run a script to act sooner)")
             return Outcome("waiting")
         if name == "drop":
             slot = args.get("slot")
@@ -302,6 +308,9 @@ class Agent:
     async def _observe(self) -> list[dict]:
         """A wake-up: the news, the farmer and a map of what's around, and what is running."""
         self._wake.clear()
+        if self._alarm:  # woken anyway: the idle wait is over
+            self._alarm.cancel()
+            self._alarm = None
         news = self._news()
         return [*news, {"type": "text", "text": f"Farmer: {await status(self.ctx.game)}\n{await self._backpack()}{await self._map()}{self.runner.describe()}"}]
 

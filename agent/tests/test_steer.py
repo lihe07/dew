@@ -46,3 +46,14 @@ def test_later_waits_for_the_next_wake_up(make_agent, acts):
     assert names(acts) == ["Mine.descend"]  # not stopped
     assert not ctx.game.released
     assert "PLAYER: buy seeds later" in last_text(sent[1]) and "09:00 mine.descend" in last_text(sent[1])
+
+
+def test_a_wait_with_nothing_running_is_woken_by_the_clock(make_agent, monkeypatch):
+    from conftest import call
+    from stardew_agent import agent
+
+    monkeypatch.setattr(agent, "IDLE_WAKE", 0.2)
+    b, ctx, sent = make_agent([reply(call("wait", id="w"))])
+    asyncio.run(play(b))
+    assert "woken in about an hour of game time" in str(sent[1].messages)  # accepted, not refused
+    assert "an hour went by with nothing running" in last_text(sent[1])
