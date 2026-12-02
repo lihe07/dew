@@ -378,7 +378,7 @@ def situation(s: dict, extra: dict) -> dict:
 
 
 IDLE_KINDS = {"forage", "weeds", "twigs", "stone"}  # what the farmer takes or clears nearby while the agent thinks...
-IDLE_REACH = 3  # ...within this many tiles...
+IDLE_REACH = 6  # ...within this many tiles of where it stopped (3 ran dry after 1-4 a stretch in v24-v26)
 IDLE_ENERGY = 60  # ...while energy is above this
 
 
