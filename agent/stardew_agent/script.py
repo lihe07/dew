@@ -890,8 +890,9 @@ class Runner:
             return
         now = await self._clock()
         if now is not None and now - script.acted[1] >= SPIN_MINUTES:
-            raise Kill(f"it ran {now - script.acted[1]} game minutes without an action, at line {script.line}: a loop that never ends "
-                       "(a `while` whose condition nothing in it changes?) while the day went by")
+            raise Kill(f"it ran {now - script.acted[1]} game minutes without an action, at line {script.line}, while the day went by: a loop "
+                       "that never ends (a `while` whose condition nothing in it changes?), or reading tiles one by one (v34's query for "
+                       "water in Town): here.find(kind) and here.map() read a whole place at once")
 
     def _overtime(self, script: Script) -> bool:
         """Past the script's real-time limit, even in the middle of an action: it's ended, and says so. Raises Stopped before an action."""

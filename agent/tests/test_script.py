@@ -421,7 +421,7 @@ def test_a_script_looping_without_an_action_for_an_hour_of_game_time_is_ended(ma
         return why
 
     why = asyncio.run(go())
-    assert "game minutes without an action, at line" in str(why) and "a loop that never ends" in str(why)
+    assert "game minutes without an action, at line" in str(why) and "a loop that never ends" in str(why) and "here.find(kind)" in str(why)
 
 
 def test_an_area_in_a_script_is_its_tiles_row_by_row(make_runner, acts):
