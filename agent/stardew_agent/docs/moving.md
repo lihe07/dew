@@ -109,3 +109,6 @@ Inside the mines, `go` to anywhere first climbs back out (the ladder up leads to
 A Place's `.minutes` is about how many game minutes the walk there takes: about 4 tiles per game minute, plus about 2 minutes per door. From the Mountain or the Beach to the farmhouse takes about 50 game minutes; from the mines, add 20 minutes to climb out. Plan errands so they chain (farm → town → beach → farm), and leave time to get home: see `docs("time#Getting home")`.
 
 `here.exits` lists where the current location leads, and `here.map()` shows what's around (`docs("facts#Here.map")`).
+
+## Festivals
+On a festival day, going to the festival's place in its hours (Town for the Egg Festival, the Forest for the Flower Dance, and so on) puts you in the festival (`here` is `Temp`), where the clock stands still. Shop and talk there as usual. The festival's map has no exits: `go()` anywhere else from it asks Lewis to start the main event, plays it through, and the festival is over (usually at 10pm), then goes on to where you asked. So go to a festival only for what it offers; it's the rest of the day.

@@ -346,6 +346,31 @@ class Navigation:
         close = difflib.get_close_matches(key(name), list(known), n=1, cutoff=0.75)
         return known[close[0]] if close else name
 
+    async def _leave_festival(self) -> None:
+        """A festival's clock stands still and its map has no exits (v16 tried to go home for 45 turns): its host, Lewis, starts the
+        main event when asked, and when it's over, so is the festival. Through its dialogue, answering yes, until out."""
+        host = await self.read({"from": "game.CurrentEvent.actors", "where": "Name == 'Lewis'", "select": ["TilePoint.X", "TilePoint.Y"]})
+        if not host:
+            raise ActionError("at the festival, and its host (Lewis) isn't here: talk to whoever runs it to start its event, which ends it")
+        tile = (host[0]["TilePoint.X"], host[0]["TilePoint.Y"])
+        await self._walk([tile], 1, what="Lewis, who starts the festival's event")
+        await self.click_tile(tile, right=True, after=30)
+        for _ in range(400):  # his lines, his question (yes), then the event's own lines, until home
+            if await self.read("location.name") != "Temp":
+                break
+            menu = await self.read({"type": "menu.type", "choices": "menu.choices"})
+            if menu["choices"]:
+                await self.dialogue(0)
+            elif menu["type"] == "DialogueBox":
+                await self.dialogue()
+            elif menu["type"]:
+                await self.close_menu()
+            else:
+                await self.step(60)
+        else:
+            raise ActionError("the festival's event didn't end")
+        await self.settle()
+
     async def _travel(self, target: str, goals: list | None = None) -> None:
         """Walk to another location, and with goals, to a part of it from which one can be reached."""
         target = await self.place_name(target)
@@ -357,6 +382,7 @@ class Navigation:
             if doors and await self.read("location.name") != "Farm":
                 goals = [[doors[0]["x"], doors[0]["y"]]]
         banned: set = set()
+        started_at_festival = await self.read("location.name") == "Temp"
         for _ in range(40):
             await self.ready()
             here = await self.read("location.name")
@@ -364,6 +390,12 @@ class Navigation:
                 return
             if await self.read("location.mine_level") is not None:
                 await self._leave_mine()
+                continue
+            if here == "Temp":  # a festival, whose map has no exits (v16 tried to leave for 45 turns)
+                if not started_at_festival:
+                    return  # walked into it (going to Town on the Egg Festival, say): that's arriving
+                await self._leave_festival()  # already there, going elsewhere: its event ends it
+                started_at_festival = False
                 continue
             route = await self._route(target, banned, goals)
             if route == []:
