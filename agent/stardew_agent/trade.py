@@ -51,6 +51,44 @@ class Trade:
             raise ActionError("this menu has no container")
         return grid["slots"]
 
+    async def take_gift(self) -> dict:
+        """Empty a gift menu that holds what didn't fit in the backpack (Willy's rod, a reward: the game won't let it close with
+        anything in it, and nothing else can be done meanwhile; v37 and v40 lost the rest of a day to it). With the backpack full,
+        the cheapest stack that's no tool and no open bundle's need is dropped on the ground first, by carrying it out of the menu."""
+        try:
+            needed = {i["name"] for b in await self.bundles() or [] if b["open"] and not b["done"] for i in b["items"] if not i["given"]}
+        except (ActionError, AttributeError, KeyError, TypeError):
+            needed = set()
+        took: list[str] = []
+        dropped: list[str] = []
+        for _ in range(12):
+            left = [s for s in await self.grid(False) if s.get("item")]
+            if not left:
+                break
+            if not await self.read("player.free_slots"):
+                spare = [s for s in await self.backpack() if s.get("item") and not s["item"]["tool"] and s["item"].get("trashable")
+                         and s["item"]["name"] not in needed]
+                if not spare:
+                    raise ActionError("a gift is waiting but the backpack holds only tools and bundle items: trash or put one away")
+                cheap = min(spare, key=lambda s: (s["item"].get("price") or 0) * s["item"]["stack"])
+                await self.click_ui(cheap["at"], after=10)
+                box = await self.read({"x": "menu.raw.xPositionOnScreen", "y": "menu.raw.yPositionOnScreen", "w": "menu.raw.width", "h": "menu.raw.height", "ui": "screen.ui"})
+                right = box["x"] + box["w"] + 40
+                await self.click_ui([right if right < box["ui"][0] else max(5, box["x"] - 40), box["y"] + box["h"] // 2], after=20)
+                if await self.read("menu.held"):  # it wouldn't fall: put it back and stop
+                    await self.stow_held()
+                    raise ActionError("a gift is waiting but no room could be made: trash or put an item away")
+                dropped.append(f"{cheap['item']['name']} x{cheap['item']['stack']}")
+            item = left[0]["item"]
+            if not await self.move_stack(False, left[0]["slot"]):
+                break
+            took.append(f"{item['name']} x{item['stack']}")
+        if not [s for s in await self.grid(False) if s.get("item")]:
+            await self.close_menu()
+        out = {"took": took, **({"dropped": dropped} if dropped else {})}
+        self.journal.append({"kind": "message", "text": f"took the gift that didn't fit: {', '.join(took)}" + (f" (dropped {', '.join(dropped)} on the ground to make room)" if dropped else "")})
+        return out
+
     async def move_stack(self, player: bool, slot: int, count: int | None = None) -> int:
         """Click count (default all) of the stack in one slot of the open menu (the backpack's, or the container's) out of it:
         shipping bin, chest, or shop alike. The whole stack is one left-click; part of it is one right-click per item, each

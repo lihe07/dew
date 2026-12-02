@@ -10,7 +10,7 @@ screen is the escape hatch for anything the other actions can't do: look at, cli
 - a letter: `{"type": "LetterViewerMenu", "text", "how": "screen.close() also takes attached items"}`;
 - a shop: its money and every item for sale with its number, price and stock;
 - a chest: what's in it, numbered by slot;
-- something given that didn't fit in the backpack (Willy's rod, a reward): `{"type": "ItemGrabMenu", "gift": [...], "how": ...}`: free a slot if the backpack is full (an item's `.trash()`, a chest's `put`), then `screen.take()`; closing it may lose the gift;
+- something given that didn't fit in the backpack (Willy's rod, a reward): `{"type": "ItemGrabMenu", "gift": [...], "how": ...}`: the next action takes it by itself (with the backpack full, the cheapest stack that's no tool and no bundle's need is dropped on the ground to make room, and a message says what), or `screen.take()` takes it now;
 - with no menu open: `{"type": None, "text": "no menu is open"}`;
 - anything else: its `text`, `tabs`, what the cursor holds, and `components`, numbered: `"12: OK"`, `"3: Floor 40"`.
 

@@ -133,9 +133,8 @@ async def describe_menu(g: Game) -> Any:
         items = [f"{s['slot']}: {label(s['item'])}" for grid in grids if not grid["player"] for s in grid["slots"] if s.get("item")]
         if not grab["bin"] and grab["source"] not in (1, 3):  # something given (Willy's rod, a reward) that didn't fit: v37 closed it unsure
             free = await g.read("player.free_slots")
-            return {**out, "gift": items, "how": ("screen.take() puts it in the backpack" if free else
-                                                  "the backpack is full: free a slot (an item's .trash(), or a chest's put), then screen.take()")
-                    + "; closing it may lose what's in it"}
+            return {**out, "gift": items, "how": "the next action takes it" + ("" if free else ", dropping the backpack's cheapest stack on the ground to make room")
+                    + "; or screen.take() now"}
         return {**out, "container": items, "how": "screen.take(item) takes from it; screen.close(); a chest's take and put open it themselves"}
     if kind == "LevelUpMenu":
         return {**out, "how": "answer(0 or 1) if it offers professions"}

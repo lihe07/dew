@@ -139,6 +139,12 @@ class Game(Navigation, Items, Menus, Trade, Events, People, Rest, Title):
         if menu["root"] == "GameMenu" and not menu["held"]:  # the pause menu; nothing is lost by closing it
             await self.press("Escape", after=15)
             return await self.read("menu == null")
+        if menu["type"] == "ItemGrabMenu" and not menu["held"] and await self.read("menu.raw.source") == 4 and not await self.read("menu.raw.shippingBin"):
+            try:  # a gift that didn't fit: it blocks everything until taken
+                await self.take_gift()
+            except ActionError:
+                return False
+            return await self.read("menu == null")
         if leftovers and menu["type"] == "ItemGrabMenu" and not menu["held"]:
             grab = await self.read({"source": "menu.raw.source", "bin": "menu.raw.shippingBin"})
             if grab["source"] == 3:  # a fishing treasure: keep what's in it
