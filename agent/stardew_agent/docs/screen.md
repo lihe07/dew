@@ -2,7 +2,7 @@
 screen is the escape hatch for anything the other actions can't do: look at, click, type in and close menus, interact with tiles, send raw input, and take screenshots.
 
 ## screen
-`screen` has `look()`, `click(target, right=False)`, `type(text)`, `close()`, `interact(where, item=None)`, `raw(ops)` and `shot(radius=None, grid=False)`. `look()` returns the open menu's description itself (see `docs("screen#Screen.look")`); `click`, `type` and `close` return `{"menu": description}` for the menu open afterwards, or None when none is; `interact` returns `{"interacted": n}`, with `"menu"` added when a menu is open.
+`screen` has `look()`, `click(target, right=False)`, `type(text)`, `close()`, `take(item="all", count=None)`, `interact(where, item=None)`, `raw(ops)` and `shot(radius=None, grid=False)`. `look()` returns the open menu's description itself (see `docs("screen#Screen.look")`); `click`, `type` and `close` return `{"menu": description}` for the menu open afterwards, or None when none is; `interact` returns `{"interacted": n}`, with `"menu"` added when a menu is open.
 
 ## Screen.look
 `screen.look()` describes the open menu and how to work it from a script:
@@ -10,7 +10,12 @@ screen is the escape hatch for anything the other actions can't do: look at, cli
 - a letter: `{"type": "LetterViewerMenu", "text", "how": "screen.close() also takes attached items"}`;
 - a shop: its money and every item for sale with its number, price and stock;
 - a chest: what's in it, numbered by slot;
+- something given that didn't fit in the backpack (Willy's rod, a reward): `{"type": "ItemGrabMenu", "gift": [...], "how": ...}`: free a slot if the backpack is full (an item's `.trash()`, a chest's `put`), then `screen.take()`; closing it may lose the gift;
+- with no menu open: `{"type": None, "text": "no menu is open"}`;
 - anything else: its `text`, `tabs`, what the cursor holds, and `components`, numbered: `"12: OK"`, `"3: Floor 40"`.
+
+## Screen.take
+`screen.take(item="all", count=None)` takes from the open item menu (a gift that didn't fit, a chest, a fishing treasure) into the backpack: everything, or one named item (and up to count). Returns `{"moved": [...], "count": n}`. Raises `NotEnough` when the backpack is full, `ActionFailed` when no item menu is open.
 
 ## Screen.click
 `screen.click(target)` clicks a component of the open menu, by its number from `look`, or by its name, label or field (no case), or a tab by name. `right=True` right-clicks. Raises `ActionFailed` for `nothing called 'X' here; use screen.look()`.

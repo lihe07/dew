@@ -69,6 +69,15 @@ class Screen(Api):
         return await with_menu(ctx.game, None)
 
     @action
+    async def take(self, ctx: Any, item: Any = "all", count: Any = None) -> Any:
+        """From the open item menu (a gift that didn't fit in the backpack, a chest, a fishing treasure), take an item (or everything)
+        into the backpack. Returns {"moved", "count"}, and {"menu": ...} for one still open."""
+        if await ctx.game.read("menu.type") != "ItemGrabMenu":
+            raise ActionError("no item menu is open: a chest's take() opens its own")
+        moved = await ctx.game.container("take", base.text(item, "item"), None if count is None else number(count, "count", 1, 999))
+        return await with_menu(ctx.game, moved)
+
+    @action
     async def interact(self, ctx: Any, where: Any, item: Any = None) -> Any:
         """The action button on the first of these tiles that responds, holding item if given."""
         return await with_menu(ctx.game, await ctx.game.interact(await tiles(ctx, where), None if item is None else base.item(item)))

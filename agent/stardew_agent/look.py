@@ -129,7 +129,14 @@ async def describe_menu(g: Game) -> Any:
         return {**out, "money": await g.read("player.money"), "for_sale": rows, "how": "here.shop.buy(item, count) or .sell(item, count), then screen.close()"}
     if kind == "ItemGrabMenu":
         grids = await g.read("menu.inventories")
-        return {**out, "container": [f"{s['slot']}: {label(s['item'])}" for grid in grids if not grid["player"] for s in grid["slots"] if s.get("item")], "how": "screen.close(); a chest's take and put open it themselves"}
+        grab = await g.read({"source": "menu.raw.source", "bin": "menu.raw.shippingBin"})
+        items = [f"{s['slot']}: {label(s['item'])}" for grid in grids if not grid["player"] for s in grid["slots"] if s.get("item")]
+        if not grab["bin"] and grab["source"] not in (1, 3):  # something given (Willy's rod, a reward) that didn't fit: v37 closed it unsure
+            free = await g.read("player.free_slots")
+            return {**out, "gift": items, "how": ("screen.take() puts it in the backpack" if free else
+                                                  "the backpack is full: free a slot (an item's .trash(), or a chest's put), then screen.take()")
+                    + "; closing it may lose what's in it"}
+        return {**out, "container": items, "how": "screen.take(item) takes from it; screen.close(); a chest's take and put open it themselves"}
     if kind == "LevelUpMenu":
         return {**out, "how": "answer(0 or 1) if it offers professions"}
     rows = []
