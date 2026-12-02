@@ -321,3 +321,37 @@ def test_a_first_script_that_wont_run_goes_back_to_the_planner(tmp_path):
     said = asyncio.run(planner._tool("plan", {**PLAN[1], "first_script": "water(\n"}, Memory()))
     assert "won't run" in said and planner.first_script == ""
     assert asyncio.run(planner._tool("plan", PLAN[1], Memory())) == "planned" and planner.first_script
+
+
+def test_a_whole_day_starts_the_planners_script_and_hands_the_night_its_numbers(tmp_path, monkeypatch):
+    """Director.day end to end, with the agent and the night faked: v20 crashed at its first night because the morning's
+    message took the name of the day's starting numbers."""
+    d = make_director(tmp_path, monkeypatch)
+    d.game.values.update({"player.money": 500, "player.skills": {"farming": 1}, "time.year": 1, "time.season": "spring", "time.day": 2, "time.total": 2})
+    seen = {}
+
+    async def nothing(*args, **kwargs):
+        return None
+
+    async def date():
+        return DATE
+
+    async def report():
+        return "the morning report"
+
+    async def think(prompt, opening=""):
+        seen["prompt"], seen["opening"] = prompt, opening
+        d.ctx.finished = True  # the agent slept
+        return
+        yield
+
+    async def night(date, start, today):
+        seen["start"] = start
+
+    d.wait_for_control = d._settle_morning = d.watch = nothing
+    d.game.date, d.report, d.night = date, report, night
+    d.agent.reset, d.agent.think = (lambda: None), think
+    d.planner = NS(take_first_script=lambda: "water()\ngather('crops')")
+    asyncio.run(d.day())
+    assert seen["opening"] == "water()\ngather('crops')" and "already running in slot 1" in seen["prompt"]
+    assert seen["start"]["money"] == 500  # the night gets the day's starting numbers
