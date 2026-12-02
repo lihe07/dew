@@ -60,7 +60,8 @@ def test_what_the_bundles_need_and_what_you_carry_for_them():
 def test_give_says_why_it_cant_start():
     g = Game({"player.bundles": BUNDLES, "player.mailReceived": [], "player.reads_junimo": False})
     for mail, reads, why in [([], False, "still locked: from Spring 5"),
-                             (["ccDoorUnlock", "seenJunimoNote"], False, "the Wizard writes the morning after"),
+                             (["ccDoorUnlock", "seenJunimoNote"], False, "nothing more to do for them today"),
+                             (["ccDoorUnlock", "seenJunimoNote", "wizardJunimoNote"], False, "read the Wizard's letter"),
                              (["ccDoorUnlock", "JojaMember"], True, "closed for good")]:
         g.values.update({"player.mailReceived": mail, "player.reads_junimo": reads})
         with pytest.raises(ActionError, match=why) as e:
@@ -175,5 +176,5 @@ def test_give_reads_the_crafts_rooms_scroll_when_that_is_the_next_step():
     g = Door({"player.bundles": BUNDLES, "player.mailReceived": ["ccDoorUnlock"], "player.reads_junimo": False, "state.menu": None})
     out = asyncio.run(g.give_bundles())
     assert g.walked == ["CommunityCenter", (14, 23)] and out["count"] == 0 and "the Wizard writes tomorrow morning" in out["note"]
-    with pytest.raises(ActionError, match="the Wizard writes the morning after"):  # read now: the next step is his letter
+    with pytest.raises(ActionError, match="nothing more to do for them today"):  # looked at now: his letter comes tomorrow
         asyncio.run(g.give_bundles())

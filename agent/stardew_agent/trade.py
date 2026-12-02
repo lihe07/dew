@@ -277,9 +277,13 @@ class Trade:
                     "and Lewis opens it")
         if not await self.read("player.reads_junimo"):
             if "seenJunimoNote" in mail:  # the scroll is read: the Wizard is sent for
-                return ("the bundles are locked until you can read the Junimos' scrolls: the Wizard writes the morning after you read the "
-                        "Crafts Room's scroll. Read his letter (read_mail(); his tower stays locked until you do), then go to the "
-                        "WizardHouse (Cindersap Forest) and watch his scene")
+                if "wizardJunimoNote" not in mail and "wizardJunimoNote" not in (await self.read("game.player.mailbox") or []):
+                    # his letter hasn't come yet: agents kept calling cc.give() all afternoon
+                    return ("the bundles are locked until tomorrow at the earliest: the Wizard's letter comes the morning after you looked at the Crafts "
+                            "Room's scroll, so there's nothing more to do for them today. Tomorrow: read_mail(), then the WizardHouse "
+                            "(Cindersap Forest) for his scene")
+                return ("the bundles are locked until you can read the Junimos' scrolls: read the Wizard's letter (read_mail(); his tower "
+                        "stays locked until you do), then go to the WizardHouse (Cindersap Forest) and watch his scene")
             return ("the bundles are locked until you can read the Junimos' scrolls: look at the one in the Crafts Room (cc.give() walks "
                     "there and does it), then read the Wizard's letter the next morning and visit the WizardHouse")
         return None
