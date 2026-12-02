@@ -182,6 +182,9 @@ class Items:
                 seen.skipped.update(dict.fromkeys(sorted(todo), str(ex)))
                 break
             todo.discard(target)
+            if _blocks_walking(first["name"]) and await self._walls_in(target):
+                seen.skipped[target] = "that would wall you in: you couldn't reach every way out of here past it"
+                continue
             try:
                 held = await self.hold(first["id"])
             except ActionError:
@@ -197,6 +200,21 @@ class Items:
                 seen.skipped[target] = "the game wouldn't take it there"
         await self.empty_hands()
         return {"placed": seen.done, **seen.report(), **({"stopped": stopped} if stopped else {})}
+
+    async def _walls_in(self, tile: Tile) -> bool:
+        """Whether something put down on this tile would cut the farmer off from a way out of here (an exit or a door) that
+        they can reach now. v28 put two chests and a bean trellis around the farmer by the farmhouse, who passed out boxed in."""
+        here = await self.read({"name": "location.name", "tile": "player.tile"})
+        exits = await self.read(f"locations['{here['name']}'].exits") or []
+        if not exits:
+            return False
+        goals = [[e["x"], e["y"]] for e in exits]
+        options = {"location": here["name"], "start": list(here["tile"]), "costs": True, "avoid": False, "force": goals}
+        now, then = await self.d.run(d.path(goals, 0, **options), d.path(goals, 0, **options, blocked=[list(tile)]))
+
+        def reached(rows: Any) -> set:
+            return {(x, y) for x, y, c in rows or [] if c is not None}
+        return bool(reached(now) - reached(then))
 
     async def eat(self, query: str) -> dict:
         await self.ready()
@@ -248,3 +266,9 @@ class Items:
         if await self.read("menu.choices"):
             return {"used": item["name"], "note": "it asks a question; answer it with answer()"}
         return {"used": item["name"], "now_at": await self.read("location.name")}
+
+
+def _blocks_walking(name: str) -> bool:
+    """Whether this, put down, stands in the way: chests, machines, fences, trellis starters (Bean, Hops, Grape). Seeds and
+    soil treatments lie flat."""
+    return not name.endswith(("Seeds", "Fertilizer", "Retaining Soil", "Speed-Gro", "Deluxe Speed-Gro", "Hyper Speed-Gro", "Seed"))
