@@ -17,6 +17,7 @@ from .screen import with_menu
 from .where import Area, Thing, Tile, tile
 
 
+FORCE_FROM = 1800  # sleep(force=True) skips the early-night checks only from this clock time
 EARLY_NIGHT = 2100  # sleep() before this clock time...
 SPARE_ENERGY = 0.25  # ...with this share of max energy left refuses, unless forced
 
@@ -77,6 +78,9 @@ class World(Api):
         if ctx.today and await ctx.game.read("time.total") != ctx.today:  # an earlier sleep() went to bed and the night passed
             ctx.finished = True
             return {"went_to_bed": "earlier: the night has passed"}
+        clock = await ctx.game.read("time.clock")
+        if force and clock < FORCE_FROM:  # v18 forced bed at 4:40pm and 7:10pm, v21 at 6:30pm: force is for the evening only
+            force = False
         if not force:
             s = await ctx.game.read({"clock": "time.clock", "energy": "player.energy", "max": "player.max_energy"})
             if s["clock"] < EARLY_NIGHT and s["energy"] >= SPARE_ENERGY * s["max"]:
