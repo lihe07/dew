@@ -168,8 +168,16 @@ class Here(Place):
         return [Chest.of(place, r) for r in rows]
 
     @fact
-    async def find(self, ctx: Any, kind: Any, name: Any = None) -> list[Thing]:
-        """Things of a kind here (and with name in their name), nearest first."""
+    async def find(self, ctx: Any, kind: Any = None, name: Any = None) -> list[Thing]:
+        """Things of a kind here (and with name in their name), nearest first; with no kind, things of any kind (objects, forage,
+        items, buildings, furniture, animals)."""
+        if kind is None:  # here.find(name="Barrel") and here.find() failed v24's scripts: any kind, nearest first
+            place, out, me = await self._name(ctx), [], await ctx.game.read("player.tile") or [0, 0]
+            for k in ("objects", "forage", "items", "buildings", "furniture", "animals"):
+                if k in look.FINDABLE:
+                    rows = await look.find_rows(ctx.game, k, None if name is None else b.text(name, "name"))
+                    out += [(abs(r["x"] - me[0]) + abs(r["y"] - me[1]), Thing.at(place, k, r["text"], r["x"], r["y"])) for r in rows]
+            return [t for _, t in sorted(out, key=lambda p: p[0])][:100]
         if kind in ("chests", "people"):
             raise TypeError(f"use here.{kind}: it gives {'Chest' if kind == 'chests' else 'Person'} records, with their methods")
         if (canonical := work.kind_of(kind, look.FINDABLE)) is None:

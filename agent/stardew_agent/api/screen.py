@@ -44,6 +44,10 @@ class Screen(Api):
             elevator = await g.read("menu.type") == "MineElevatorMenu"
             found = None if elevator else next((c for c in parts or [] if str(c["i"]) == wanted), None)
             found = found or next((c for c in [*(tabs or []), *(parts or [])] if wanted in (str(c.get("name", "")).lower(), str(c.get("label", "")).lower(), str(c.get("field", "")).lower())), None)
+            if not found and str(target).isdigit() and await g.read("menu.choices"):
+                # screen.click(0) on a question means its first answer (v24 tried it three times): as answer(0)
+                await g.dialogue(int(target))
+                return await with_menu(g, None)
             if not found:
                 raise ActionError(f"nothing called '{target}' here; use screen.look()")
             spot = found["at"]

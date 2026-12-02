@@ -290,3 +290,27 @@ def test_loose_kind_names_mean_the_kind():
     # agents failed 28 scripts in five runs on these
     assert [work.kind_of(n, work.KINDS) for n in ("tree", "stones", "stump", "weed", "Saplings", "dig spot", "rock", "dragons")] == [
         "trees", "stone", "stumps", "weeds", "saplings", "dig_spots", "rocks", None]
+
+
+def test_find_without_a_kind_looks_at_every_kind_and_click_n_answers_a_question(ctx, monkeypatch):
+    """here.find(name="Barrel") and here.find() failed v24's scripts (missing kind), and so did screen.click(0) on a question."""
+    from stardew_agent import look
+
+    async def rows(g, kind, name=None):
+        found = {"objects": [{"text": "Barrel", "x": 5, "y": 5}], "forage": [{"text": "Leek", "x": 2, "y": 2}]}.get(kind, [])
+        return [r for r in found if name is None or name.lower() in r["text"].lower()]
+
+    monkeypatch.setattr(look, "find_rows", rows)
+    ctx.game.values.update({"location.name": "Farm", "player.tile": [1, 2]})
+    assert [t.f["name"] for t in call(ctx, "Here.find")] == ["Leek", "Barrel"]  # every kind, nearest first
+    _, cls, fn = api.lookup("Here.find")
+    assert [t.f["name"] for t in asyncio.run(fn(cls(), ctx, name="barrel"))] == ["Barrel"]
+    answered = []
+
+    async def dialogue(choice=None):
+        answered.append(choice)
+
+    ctx.game.values.update({"menu.components": [], "menu.tabs": [], "menu.type": "DialogueBox", "menu.choices": ["Yes", "No"]})
+    ctx.game.dialogue = dialogue
+    call(ctx, "Screen.click", 0)
+    assert answered == [0]
