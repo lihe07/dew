@@ -4,6 +4,7 @@ Common game knowledge and the patterns that use it: greeting everyone, checking 
 ## More guides
 - `docs("guides/friendship")`: gifts that are safe without a lookup, cheap loves, who's at the Saloon when, birthdays, what costs friendship.
 - `docs("guides/money")`: gold per day by crop and season, when to buy the backpack and tool upgrades, the bundles worth doing early, a year-1 timeline.
+- `docs("guides/community_center")`: the bundles in the order that finishes them fastest: what's seasonal, what to plant on day one, where each item comes from.
 - `docs("guides/outdoors")`: which mine floors give what, when a mine trip pays, the best fish by place, season and weather, forage worth a walk.
 
 ## Greeting everyone
