@@ -557,7 +557,8 @@ async def enter_mine(g: Game, to: int | None) -> None:
         await g.go("Mine")
     deepest = await g.read("player.deepestMineLevel") or 0
     if to is not None and (to % 5 or to > deepest):
-        raise ActionError(f"the elevator stops every 5 floors you've reached (the deepest is {deepest // 5 * 5}), not at {to}")
+        # the nearest stop at or above it (v21 asked for floor 10 on its first trip): descend's result says where it went
+        to = min(to, deepest) // 5 * 5 or None
     actions = await g.read({"from": "location.actions", "where": "action == 'MineElevator' or action == 'Mine'"})
     elevator = next((a for a in actions if a["action"] == "MineElevator"), None)
     ladder = next((a for a in actions if a["action"] == "Mine"), None)

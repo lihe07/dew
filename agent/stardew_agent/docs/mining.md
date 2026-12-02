@@ -31,7 +31,7 @@ The mines open on Spring 5 of the first year: before that a landslide blocks the
 Returns `{"cave": "mines", "level": n}`, where you are now, as `mine.cave` and `mine.level` say it (Skull Cavern floors count from 1).
 
 Raises:
-- `ActionFailed`: `no ladder or shaft on this floor after breaking N rocks` (the floor's rocks ran out or are out of reach), `the elevator stops every 5 floors you've reached (...)`, `can't find the way into the mines`, `the elevator is only in the Mines` (`to` in the Skull Cavern).
+- `ActionFailed`: `no ladder or shaft on this floor after breaking N rocks` (the floor's rocks ran out or are out of reach), `can't find the way into the mines`, `the elevator is only in the Mines` (`to` in the Skull Cavern).
 - `Unreachable` when the ladder can't be reached.
 
 When monsters are close and a ladder is in sight, a fast model decides whether to fight them first or go straight for the ladder (`docs("mining/combat#Tactics")`).
