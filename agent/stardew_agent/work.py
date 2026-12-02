@@ -489,9 +489,12 @@ async def fish(g: Game, casts: int, at: Tile | None = None) -> dict:
         if result["casts"]:
             await g.checkpoint()  # between casts: a `with until(...)` block may end here
         await g.ready()
-        energy, slots = await g.read(["player.energy", "player.free_slots"])
+        energy, slots, most, clock = await g.read(["player.energy", "player.free_slots", "player.max_energy", "time.clock"])
         if energy < 10:
             result["stopped"] = "low energy"
+            break
+        if energy < (keep := reserve(clock, most)):  # v25 fished from 270 energy to -6 in an hour on Spring 3, and slept at 10am
+            result["stopped"] = f"the day's pace: {int(energy)} energy left, {keep} kept for the rest of the day; fish more later"
             break
         if slots == 0:
             result["stopped"] = "the backpack is full"
