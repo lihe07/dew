@@ -317,3 +317,12 @@ def test_with_until_stops_the_block_at_a_safe_point_and_goes_on_after_it(make_ru
     assert any(t.startswith("until energy 40 (at most 50)") for t in r.trace)  # the agent reads why the block ended
     r2, _ = make_runner()
     assert asyncio.run(run_script(r2, "with until(nap=1):\n    pass")) == ["the script raised TypeError at line 1"]  # an unknown condition
+
+
+@needs_wasm
+def test_from_sdk_import_and_go_x_y_just_work(make_runner, acts):
+    """`from sdk import *` and go(16, 23) failed scripts at once in v18: the one changes nothing, the other is the tile."""
+    r, _ = make_runner()
+    why = asyncio.run(run_script(r, "from sdk import *\ngo(16, 23)\nprint('ok')"))
+    assert why == ["the script ended"] and "printed: ok" in r.trace
+    assert acts.log[0] == ("go", {"target": 16, "y": 23})

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import sys
+import types
 import time
 import traceback
 from types import CodeType
@@ -418,6 +419,9 @@ def main() -> None:
         channel.send({"error": "SyntaxError", "message": str(ex.msg), "line": ex.lineno or 0, "source_line": (ex.text or "").strip()})
         return
     globals_ = {"__name__": "__script__", **namespace(channel, start["api"])}
+    sdk = types.ModuleType("sdk", "The SDK: its names are already the script's globals, so `from sdk import *` changes nothing.")
+    sdk.__dict__.update({k: v for k, v in globals_.items() if not k.startswith("__")})
+    sys.modules["sdk"] = sdk  # agents wrote `from sdk import *` and the script failed at line 1
     follow_lines(code, channel)
     try:
         exec(code, globals_)

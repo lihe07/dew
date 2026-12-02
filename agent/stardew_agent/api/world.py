@@ -27,10 +27,14 @@ class World(Api):
     live, var = True, ""
 
     @action
-    async def go(self, ctx: Any, target: Any) -> Any:
+    async def go(self, ctx: Any, target: Any, y: Any = None) -> Any:
         """Walk to a place (its game name, like "SeedShop", case doesn't matter, or a Place), a Person (following them), a tile or area, or the
-        nearest of a list of those; it stops beside a tile it can't stand on."""
+        nearest of a list of those; it stops beside a tile it can't stand on. go(x, y) is the tile (x, y)."""
         g = ctx.game
+        if y is not None:  # go(16, 23): agents wrote the tile as two numbers
+            if not (b.whole(target) and b.whole(y)):
+                raise TypeError("go takes one target: a place, a person, a tile like (16, 23), an area, or a list; or go(x, y) for a tile")
+            target = (target, y)
         if isinstance(target, list) and any(isinstance(t, (str, Place, Person)) for t in target):
             costs = [(await minutes(ctx, t), i) for i, t in enumerate(target)]
             target = target[min(costs)[1]]

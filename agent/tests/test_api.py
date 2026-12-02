@@ -54,7 +54,7 @@ CHEST = Chest({"place": "Farm", "x": 64, "y": 15})
 def test_each_method_calls_its_skill(ctx):
     WAIT = ("step", 6000, {"time": "time.minutes >= 570", "menu": "state.menu", "scene": "state.cutscene", "night": "state.night"})
     for name, args, kwargs, me, did in [
-        ("go", ["Beach"], {}, None, ("go", "Beach")), ("go", [(3, 4)], {}, None, ("go", (3, 4))),
+        ("go", ["Beach"], {}, None, ("go", "Beach")), ("go", [(3, 4)], {}, None, ("go", (3, 4))), ("go", [3, 4], {}, None, ("go", (3, 4))),
         ("go", [Tile(x=3, y=4, place="Town")], {}, None, ("go", ("Town", (3, 4)))),  # a tile elsewhere: there first
         ("go", [Person({"name": "Abigail"})], {}, None, ("go", "Abigail", True)),  # a person is followed
         ("gather", ["rocks"], {}, None, ("work.gather", {"stone", "ore", "gems"}, None, None)),  # a group stands for its kinds
@@ -177,7 +177,7 @@ def test_records_cross_both_ways_and_print_what_you_can_read(cpython, make_runne
     assert printed[7].startswith("farmer(energy=") and "money=1840" in printed[7] and "place='Farm'" in printed[7]
     assert printed[8].startswith("screen(calls: look(), ") and printed[9] == "True True True"
     said = "\n".join(r.trace)
-    assert "printed: go(target): Walk to a place" in said and "Backpack: What you carry" in said and "fields: items, food" in said
+    assert "printed: go(target, y=None): Walk to a place" in said and "Backpack: What you carry" in said and "fields: items, food" in said
     assert "screen.click(target, right=False): Click a menu component" in said
 
 
