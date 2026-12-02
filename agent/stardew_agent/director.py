@@ -204,16 +204,15 @@ class Director:
         d.metric("cost_usd", spent)
         self.show("info", f"the day cost ${spent:.4f}" + (f" ({', '.join(f'{m} ${c:.4f}' for m, c in sorted(by.items(), key=lambda x: -x[1]))})" if by else ""))
         d.metric("turns", self.agent.usage.turns)
-        idle = self.agent.runner.idle_time  # time the farmer waited on the agent with nothing running, and notify() wake-ups
+        idle = self.agent.runner.idle_time  # time the farmer waited on the agent with nothing running
         d.metric("idle_game_minutes", idle.minutes)
         d.metric("idle_seconds", round(idle.seconds, 1))
-        d.metric("notify_wakes", idle.notified)
         d.metric("idle_waits", idle.waits)
         for cause in CAUSES:  # what left nothing running: the day's start, a script ending with nothing queued, failing, or stopped
             d.metric(f"idle_{cause}", idle.by_cause.get(cause, 0))
         causes = ", ".join(f"{c.replace('_', ' ')} {idle.by_cause[c]}" for c in CAUSES if idle.by_cause.get(c))
         self.show("info", f"idle: {idle.minutes} game minutes ({idle.seconds:.0f}s) with nothing running ({causes or 'none'}); "
-                          f"{idle.waits} wait() calls with nothing running; {idle.notified} mid-script wake-ups (notify, or print with print-wakes)")
+                          f"{idle.waits} wait() calls with nothing running")
         d.metric("game_day", (start["year"] - 1) * 112 + SEASONS.index(str(start["season"]).lower()) * 28 + start["day"])
         if now:
             d.metric("gold_earned", now["money"] - start["money"])  # after the night, so the shipping income counts

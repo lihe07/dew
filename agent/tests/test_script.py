@@ -240,7 +240,7 @@ def test_a_print_waits_for_the_next_wake_up(make_runner, acts):
     assert not any("sent messages" in w for w in why)  # one wake-up, for the end
 
 
-def test_notify_wakes_the_agent_while_the_script_goes_on_and_idle_time_is_counted(make_runner, acts):
+def test_idle_time_is_counted_by_cause(make_runner, acts):
     acts.seconds["fish"] = 0.6
     r, ctx = make_runner()
 
@@ -248,7 +248,7 @@ def test_notify_wakes_the_agent_while_the_script_goes_on_and_idle_time_is_counte
         r.start()
         await asyncio.sleep(0.1)
         ctx.game.values["time.clock"] = 940  # 40 game minutes waited on the agent before the first script
-        await r.run("notify('the Leek spot is here')\nfish(3)", "test")
+        await r.run("fish(3)", "test")
         await until(lambda: r._why)
         _, _, why = r.take()
         running = r.script is not None
@@ -257,8 +257,8 @@ def test_notify_wakes_the_agent_while_the_script_goes_on_and_idle_time_is_counte
         return why, running
 
     why, running = asyncio.run(go())
-    assert why == ["the script notified you: the Leek spot is here (it's still running)"] and running
-    assert (r.idle_time.minutes, r.idle_time.notified) == (40, 1) and r.idle_time.seconds > 0
+    assert why == ["the script ended"]
+    assert r.idle_time.minutes == 40 and r.idle_time.seconds > 0
     assert r.idle_time.by_cause == {"morning": 40} and r.idle_cause == "after_end"  # before the first script; then it ended
 
 

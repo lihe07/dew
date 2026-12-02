@@ -380,9 +380,6 @@ def namespace(channel: Channel, api: dict) -> dict[str, Any]:
         def __repr__(self) -> str:
             return "until(" + ", ".join(f"{k}={v!r}" for k, v in self.conditions.items()) + ")"
 
-    def notify_(*parts: Any, sep: str = " ") -> None:
-        """notify: wake the agent now with this, while the script goes on (for a finding worth deciding on)."""
-        channel.send({"log": str(sep).join(str(p) for p in parts), "notify": True})
 
     def help_(thing: Any = None) -> None:
         """help(go), help(chest), help(chest.put): what it is, as a message (the real help() would write over the parent's channel)."""
@@ -402,7 +399,7 @@ def namespace(channel: Channel, api: dict) -> dict[str, Any]:
         instance = made[name]()
         type(instance)._var = var
         globals_[var] = instance
-    globals_.update({"Tile": Tile, "Area": Area, "print": print_, "notify": notify_, "until": until, "help": help_, **EXCEPTIONS})
+    globals_.update({"Tile": Tile, "Area": Area, "print": print_, "until": until, "help": help_, **EXCEPTIONS})
     return globals_
 
 

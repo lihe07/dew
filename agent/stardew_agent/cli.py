@@ -118,7 +118,6 @@ async def play(s: Settings) -> None:
         ctx = Context(game, while_idle=lambda stop: combat.keep_busy(game, stop), decide=Decider(key))
         agent = Agent(ctx, api_key=key, model=s.model, system=PROMPT)
         agent.effort, agent.dataset = s.effort, dataset
-        agent.runner.print_wakes = s.print_wakes
         if dataset:
             dataset.meter(agent.client)  # the day's spend: the agent's calls, and the planner's and web helper's, which share its client
         if (tinyfish := os.environ.get("TINYFISH_API_KEY")) and s.web:
