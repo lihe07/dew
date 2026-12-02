@@ -18,6 +18,7 @@ from .where import Area, Thing, Tile, tile
 
 
 FORCE_FROM = 2000  # sleep(force=True) skips the early-night checks only from this clock time (agents force by habit: v25 at 7:10pm)
+EVENING_FROM = 1800  # an early sleep() whose clearing stops early still goes to bed from here (v26 asked again at 7:50pm)
 EARLY_NIGHT = 2100  # sleep() before this clock time...
 SPARE_ENERGY = 0.25  # ...with this share of max energy left refuses, unless forced
 
@@ -89,7 +90,7 @@ class World(Api):
                 # too early with energy (or food) left: the evening's clearing first, then bed; refusing cost a turn each time
                 evening = await work.evening(ctx.game, EARLY_NIGHT, keep)
                 now = await ctx.game.read({"clock": "time.clock", "energy": "player.energy", "text": "time.text"})
-                if now["clock"] < EARLY_NIGHT and (now["energy"] >= keep or await work.spare_food(ctx.game)):
+                if now["clock"] < EVENING_FROM and (now["energy"] >= keep or await work.spare_food(ctx.game)):  # after 6pm, bed anyway
                     # the clearing stopped early (the farm's pace, nothing left, a full backpack) with the day still to use: not bed yet
                     got = ", ".join(f"{k} {n}" for k, n in (evening.get("got") or {}).items()) or "nothing"
                     raise ActionError(f"not sleeping yet: cleared {evening.get('cleared', 0)} on the farm before bed (got {got}), but it's "
