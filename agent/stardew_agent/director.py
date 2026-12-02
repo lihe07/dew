@@ -101,12 +101,12 @@ class Director:
         watch = asyncio.create_task(self.watch(today))
         try:
             opening = self.planner.take_first_script() if self.planner else ""
-            if opening:
-                start = (f"{report}\n\nThe planner's first script is already running in slot 1, so the farmer is busy while you read:\n```\n{opening}\n```\n"
+            if opening:  # (not `start`: that's the day's starting numbers, which the night reads)
+                first = (f"{report}\n\nThe planner's first script is already running in slot 1, so the farmer is busy while you read:\n```\n{opening}\n```\n"
                          "Read the plan, then queue what comes after it (slot 2). Replace it (slot 1) only if it's clearly wrong for today.")
             else:
-                start = f"{report}\n\nStart the farmer on a short first script now (the chores you know); read and plan the rest while it runs."
-            await self.think(start, opening)
+                first = f"{report}\n\nStart the farmer on a short first script now (the chores you know); read and plan the rest while it runs."
+            await self.think(first, opening)
         except AccountRefused:
             raise
         except ModelFailed as ex:
