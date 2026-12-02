@@ -7,6 +7,10 @@ from .common import ActionError, Interrupted
 POOL_WATER = [(15, 15), (10, 14), (18, 16), (12, 13)]  # inside the spa's pool; stepping in starts swimming
 
 
+BED_TRIES = 5  # tries for the bed spot when someone (the pet) blocks it...
+BED_WAIT = 600  # ...waiting this many ticks (about 10 game minutes) between them
+
+
 class Rest:
     """Mixin for Game: restoring energy and passing the night."""
 
@@ -56,10 +60,17 @@ class Rest:
                 if await self.here() == tuple(bed):
                     # the prompt only appears when stepping onto the bed
                     await self.go([(bed[0] - 2, bed[1]), (bed[0] - 2, bed[1] + 1), (bed[0] - 3, bed[1])], what="beside the bed")
-                try:
-                    await self.go([bed], what="the bed")
-                except Interrupted:
-                    pass
+                for tries in range(BED_TRIES):
+                    try:
+                        await self.go([bed], what="the bed")
+                        break
+                    except Interrupted:
+                        break
+                    except ActionError as ex:
+                        # the pet lies on the bed spot some nights (only that tile starts sleep); pets move about the house
+                        if "kept being blocked" not in str(ex) and "standing in the way" not in str(ex) or tries == BED_TRIES - 1:
+                            raise
+                        await self.step(BED_WAIT)
                 await self.step(30, "state.menu")
                 if await self.read("menu != null and menu.choices != null"):
                     break
