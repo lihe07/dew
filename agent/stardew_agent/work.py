@@ -626,8 +626,13 @@ async def descend(g: Game, to: int | None = None) -> dict:
     if to is not None or await g.read("location.mine_level") is None:
         if await g.read("location.mine_level") is not None:
             await g.go("Mine")  # up and out, to the elevator
+        deepest = await g.read("player.deepestMineLevel") or 0
         await enter_mine(g, to)
-        return floor(await g.read("location.mine_level"))
+        out = floor(await g.read("location.mine_level"))
+        if 1 < deepest < 5 and out["level"] == 1:  # v21 left from floor 2 and came back to floor 1, twice in a day
+            out["note"] = (f"back at floor 1: the elevator's first stop is floor 5, so until you reach it each trip starts here "
+                           f"(you've been down to {deepest}); go down to 5 in one trip")
+        return out
     state = await g.read({"ladders": "location.ladders", "name": "location.name", "health": "player.health", "max": "player.max_health", "me": "player.StandingPixel",
                           "monsters": {"from": "location.monsters", "where": "not hidden"}})
     ladders = [l for l in state["ladders"] if l["kind"] == "down"] or [l for l in state["ladders"] if l["kind"] == "shaft"]
