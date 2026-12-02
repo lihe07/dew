@@ -80,8 +80,11 @@ class World(Api):
         if not force:
             s = await ctx.game.read({"clock": "time.clock", "energy": "player.energy", "max": "player.max_energy"})
             if s["clock"] < EARLY_NIGHT and s["energy"] >= SPARE_ENERGY * s["max"]:
+                # agents asked again and again in the evening: hand them work they can run as it is
                 raise ActionError(f"not sleeping at {s['clock'] // 100}:{s['clock'] % 100:02d} with {int(s['energy'])} energy: that would end the "
-                                  "day with most of it unused. Carry on (fish, forage, clear, greet, cc.give()), or sleep(force=True) if you mean it")
+                                  "day with most of it unused. If nothing's planned, run this as it is: "
+                                  "go(\"Farm\"); with until(time=\"11:00 pm\", energy=60): gather([\"weeds\", \"twigs\", \"stone\", \"trees\"]) "
+                                  "(clearing pays in wood and stone), then sleep(). Or fish, forage, greet; sleep(force=True) only if you mean it")
             if s["clock"] < EARLY_NIGHT and (food := await work.spare_food(ctx.game)):  # tired, but there's food: the day can go on
                 f = food[0]
                 raise ActionError(f"not sleeping at {s['clock'] // 100}:{s['clock'] % 100:02d}: you're tired ({int(s['energy'])} energy), but "
