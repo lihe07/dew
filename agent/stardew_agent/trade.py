@@ -318,6 +318,11 @@ class Trade:
         if not short:
             return []
         chests = await self.read({"from": "locations['Farm'].object_rows", "where": "kind == 'chest'", "select": ["x", "y", "Items"]}) or []
+        # only what can complete its need: v23 fetched 15 Wood and 29 Stone toward 99s it couldn't reach, and handed in nothing
+        stored = {k: sum(i["stack"] for c in chests for i in c.get("Items") or [] if i and i["name"] == k[0] and i.get("quality", 0) >= k[1]) for k in short}
+        short = {k: n for k, n in short.items() if stored[k] >= n}
+        if not short:
+            return []
         taken: list[str] = []
         for chest in chests:
             here = [(k, i) for i in chest.get("Items") or [] if i for k in list(short) if i["name"] == k[0] and i.get("quality", 0) >= k[1] and short.get(k, 0) > 0]

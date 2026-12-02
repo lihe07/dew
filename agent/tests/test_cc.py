@@ -206,3 +206,6 @@ def test_give_first_takes_from_the_farms_chests_what_the_bundles_still_need():
     assert asyncio.run(g.fetch_for_bundles(rows)) == ["Leek x1"]  # one Leek, as the bundle takes; no Wood, which no open bundle needs
     assert g.did == [("open", "Farm", (64, 15)), ("take", "Leek", 1), ("close",)]
     assert asyncio.run(g.fetch_for_bundles(rows)) == []  # carried now: nothing more to fetch
+    g.did.clear()
+    wood = [row(17, "Construction", 1, [need("Wood", 99)])]
+    assert asyncio.run(g.fetch_for_bundles(wood)) == [] and g.did == []  # 50 Wood in the chest can't make 99: left there
