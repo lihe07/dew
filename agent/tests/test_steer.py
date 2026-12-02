@@ -93,3 +93,24 @@ def test_waiting_with_nothing_queued_after_the_running_script_asks_to_queue_firs
     asyncio.run(play(b))
     said = str([s.messages for s in sent])
     assert "not waiting yet: nothing is queued after" in said and "'text': 'waiting'" in said
+
+
+def test_old_replies_keep_the_start_of_their_thinking_and_their_scripts_as_a_line():
+    # v29's Spring 9 re-read 62k characters of its old thinking and 55k of old scripts on every turn
+    from stardew_agent import agent as agent_module
+    from conftest import FakeGame
+    from stardew_agent.script import Context
+    b = agent_module.Agent(Context(FakeGame()), api_key="x", model="m", system="s")
+    source = "\n".join(f"go('Town')  # step {i}" for i in range(40))
+    for i in range(12):
+        b.messages.append({"role": "assistant", "content": [{"type": "text", "text": f"turn {i}: " + "thinking " * 400},
+                                                           {"type": "tool_use", "id": f"r{i}", "name": "run", "input": {"goal": f"goal {i}", "script": source}}]})
+        b.messages.append({"role": "user", "content": [{"type": "tool_result", "tool_use_id": f"r{i}", "content": [{"type": "text", "text": "started"}]}]})
+    b._trim()
+    replies = [m for m in b.messages if m["role"] == "assistant"]
+    old, recent = replies[0]["content"], replies[-1]["content"]
+    assert old[0]["text"].startswith("turn 0: thinking") and old[0]["text"].endswith("… (cut)") and len(old[0]["text"]) < 400
+    assert old[1]["input"] == {"goal": "goal 0", "script": "# (40 lines, ran earlier; cut)"}
+    assert recent[0]["text"].startswith("turn 11") and not recent[0]["text"].endswith("(cut)") and recent[1]["input"]["script"] == source
+    b._trim()  # cut once: nothing more to do
+    assert old[1]["input"]["script"] == "# (40 lines, ran earlier; cut)"

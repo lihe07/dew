@@ -105,6 +105,8 @@ class Usage:
 TRIM_AT = 20_000  # characters of stale context (about 5k tokens) worth one cache miss to cut
 DOCS_KEPT = 4  # turns a doc result stays whole
 NEWS_KEPT = 4  # turns a wake-up's news (every action's result) stays whole
+REPLIES_KEPT = 4  # the agent's own replies kept whole: older ones keep the start of their thinking, and their scripts as a line
+THOUGHT_KEPT = 300  # characters
 
 
 class Agent:
@@ -508,12 +510,25 @@ class Agent:
                     if not text.startswith("(read"):
                         what = f'docs("{args.get("topic", "")}")' if name == "docs" else f'search_docs("{args.get("pattern", "")}")'
                         cuts.append((b, f"(read {what} here, {len(text)} characters; read it again if you need it)"))
+        # the agent's own old replies: its thinking down to its start, and the scripts it ran down to a line (v29's Spring 9: 62k
+        # characters of thinking and 55k of run calls stayed all day, so each turn re-read them)
+        for age, m in enumerate(reversed([m for m in self.messages if m["role"] == "assistant"])):
+            if age <= REPLIES_KEPT:
+                continue
+            for b in m["content"]:
+                if b.get("type") == "text" and len(b["text"]) > THOUGHT_KEPT + 40 and not b["text"].endswith("(cut)"):
+                    cuts.append((b, b["text"][:THOUGHT_KEPT].rstrip() + " … (cut)"))
+                elif b.get("type") == "tool_use" and b.get("name") == "run" and len(str((b.get("input") or {}).get("script", ""))) > 120:
+                    source = str(b["input"]["script"])
+                    cuts.append((b, f"# ({source.count(chr(10)) + 1} lines, ran earlier; cut)"))
         stale = sum(len(json.dumps(b)) - len(short) for b, short in cuts)
         if stale < TRIM_AT:
             return
         for b, short in cuts:
             if b.get("type") == "tool_result":
                 b["content"] = [{"type": "text", "text": short}]
+            elif b.get("type") == "tool_use":
+                b["input"] = {**b["input"], "script": short}
             else:
                 b["text"] = short
 
