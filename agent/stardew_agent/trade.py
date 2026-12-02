@@ -347,6 +347,8 @@ class Trade:
         """At the Community Center, hand in what the bundles need (or only the bundle named) through the Junimos' scrolls: for each
         room, open its scroll, click each bundle, shift-click in the stacks the game lights up, take the rewards, close it."""
         if why := await self.cc_closed():
+            if "until tomorrow" in why:  # nothing's wrong, it just isn't open yet: say so without failing the script (v22 retried all evening)
+                return {"given": [], "count": 0, "completed": [], "rooms_done": 0, "note": why}
             if not await self._read_first_scroll():
                 raise ActionError(why)
             return {"given": [], "count": 0, "completed": [], "rooms_done": 0,
