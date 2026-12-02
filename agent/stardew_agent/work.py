@@ -70,6 +70,19 @@ async def water(g: Game, within: set[Tile] | None = None) -> dict:
     return {"watered": watered, "still_dry": len(await dry()), **visit.report()}
 
 
+async def bare_near(g: Game, within: set[Tile]) -> str:
+    """Where the nearest ground that can be hoed is, for a message about tiles that can't be (v39 spent three hours of its first
+    morning on plots by the farmhouse that couldn't be dug)."""
+    covered = set(await tiles(g, "terrain", "x >= 0")) | set(await tiles(g, "object_rows", "x >= 0"))
+    bare = [t for t in await layer(g, "dig") if t not in covered]
+    if not bare or not within:
+        return ""
+    cx, cy = sum(x for x, _ in within) / len(within), sum(y for _, y in within) / len(within)
+    near = min(bare, key=lambda t: abs(t[0] - cx) + abs(t[1] - cy))
+    block = [t for t in bare if abs(t[0] - near[0]) <= 4 and abs(t[1] - near[1]) <= 4]
+    return f"; the nearest bare ground that can be hoed is at {near[0]},{near[1]} ({len(block)} such tiles within 4 of it; here.find(\"tillable\") lists them all)"
+
+
 async def till(g: Game, within: set[Tile]) -> dict:
     """Hoe the bare ground among these tiles; tiles already tilled, planted, or covered are left alone."""
     await g.ready()
@@ -78,7 +91,7 @@ async def till(g: Game, within: set[Tile]) -> dict:
     todo = sorted(t for t in within if t in diggable and t not in covered)
     if not todo:
         tilled = len([t for t in within if t in set(await tiles(g, "terrain", "kind == 'dirt'"))])
-        return {"tilled": 0, "note": f"nothing to till there ({tilled} of {len(within)} tiles already tilled; the rest can't be dug or are covered)"}
+        return {"tilled": 0, "note": f"nothing to till there ({tilled} of {len(within)} tiles already tilled; the rest can't be dug or are covered)" + await bare_near(g, within)}
     done = await gather(g, todo, tool="hoe")
     return {"tilled": done.pop("done"), **done, "skipped": len(within) - len(todo)}
 
@@ -94,11 +107,14 @@ async def plant(g: Game, item: str, within: set[Tile]) -> dict:
         empty = set(await tiles(g, "terrain", "kind == 'dirt' and crop == null")) - set(await tiles(g, "object_rows", "x >= 0"))
         todo = sorted(t for t in within if t in empty)
     if not todo:
+        why = tilled.get("why_left") or tilled.get("note") if tilled else None
         raise ActionError(f"nothing to plant on among those {len(within)} tiles: they can't be dug, or they're planted or covered"
-                          + (f" ({tilled.get('why_left') or tilled.get('note')})" if tilled and (tilled.get("why_left") or tilled.get("note")) else ""))
+                          + (f" ({why})" if why else "") + ("" if why and "nearest bare ground" in why else await bare_near(g, set(within))))
     out = {**await g.place(item, todo), "skipped": len(within) - len(todo)}
     if tilled and tilled.get("tilled"):
         out["tilled_first"] = tilled["tilled"]
+    if out["skipped"] * 2 > len(within):  # most couldn't take it: say where can
+        out["note"] = f"{out['skipped']} of {len(within)} tiles can't be dug or are covered" + await bare_near(g, set(within) - set(todo))
     return out
 
 
