@@ -231,12 +231,12 @@ def test_a_flooding_process_is_cut_off(make_runner, acts, monkeypatch, tmp_path)
     hostile(monkeypatch, tmp_path, "for _ in range(20000):\n    print(json.dumps({'call': 'Farmer.money', 'args': []}), flush=True)\ntime.sleep(30)\n")
     r, _ = make_runner()
     r.max_seconds = 2  # one which stops reading
-    why = asyncio.run(run_script(r, "money()", timeout=10))
+    why = asyncio.run(run_script(r, "farmer.money", timeout=10))
     assert why and why[0].startswith("the script was ended")
     for size, limit in [(10, f"{script.MAX_LOGS} lines"), (9000, f"{script.MAX_LOG_CHARS} characters")]:
         hostile(monkeypatch, tmp_path, f"for _ in range(100000):\n    print(json.dumps({{'log': 'x' * {size}}}), flush=True)\n")
         r, _ = make_runner()
-        why = asyncio.run(run_script(r, "money()", timeout=10))
+        why = asyncio.run(run_script(r, "farmer.money", timeout=10))
         assert why == [f"the script was ended: it logged over {limit}"]
         assert len(r.trace) <= script.MAX_LOGS + 2 and all(len(t) < script.MAX_LOG_TEXT + 50 for t in r.trace)
 
@@ -245,11 +245,11 @@ def test_malformed_messages_end_the_script_with_a_reason(make_runner, acts, monk
     for message in ["[1]", "5", "null", "[" * 100000 + "]" * 100000, '{"call": "Backpack.bogus"}', '{"call": "Chest.put", "self": 5, "args": ["Wood"]}']:
         hostile(monkeypatch, tmp_path, f"print({message!r}, flush=True)\ntime.sleep(5)\n")
         r, _ = make_runner()
-        why = asyncio.run(run_script(r, "money()", timeout=8))
+        why = asyncio.run(run_script(r, "farmer.money", timeout=8))
         assert why and why[0].startswith("the script was ended") and "without saying how" not in why[0], message[:20]
     hostile(monkeypatch, tmp_path, "print(json.dumps({'error': 'A' * 900000, 'message': 'B' * 900000, 'line': 'x'}), flush=True)\n")
     r, _ = make_runner()
-    why = asyncio.run(run_script(r, "money()", timeout=8))
+    why = asyncio.run(run_script(r, "farmer.money", timeout=8))
     assert len(why[0]) < script.MAX_TEXT + 60  # long text from the process is cut
 
 

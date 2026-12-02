@@ -359,3 +359,14 @@ def test_a_script_repeating_itself_to_no_effect_is_ended(make_runner, acts):
     why = asyncio.run(run_script(r, "while True:\n    try:\n        go('FishShop')\n    except ActionFailed:\n        pass", timeout=6))
     assert len(why) == 1 and "it repeated itself to no effect" in why[0] and "5 times" in why[0]
     assert names(acts) == ["go"] * 5
+
+
+def test_a_script_reading_names_nothing_defines_is_turned_away_before_it_runs():
+    """v21's scripts failed at line 4 on `self`, and on `interact`: only once the farmer had started. Now they're refused at once."""
+    from stardew_agent.script import Rejected, undefined, vet
+
+    assert undefined("go('Farm')\nfor t in here.find('stone'):\n    gather([t])\nprint(self.x)\ninteract(1)") == [("self", 4), ("interact", 5)]
+    assert undefined("def f(a):\n    return a + b\nb = 2\nwith until(minutes=5):\n    print(f(1), Tile(1, 2))") == []  # defined later is fine
+    assert undefined("try:\n    go(1)\nexcept ActionFailed as e:\n    print(e)\nimport math\nprint(math.pi)") == []
+    with pytest.raises(Rejected, match="'interact' \\(line 1\\): not defined"):
+        vet("interact((3, 7))")

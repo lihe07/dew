@@ -25,7 +25,7 @@ from .game import ActionError, Game, Interrupted
 from .memory import Memory
 from .display import action_lines
 from .look import STATUS, Image, minutes, news, render, status, until_2am
-from .sandbox_child import UNTIL_FIELDS, ActionFailed, Closed, Cutscene, LowEnergy, LowHealth, NotEnough, Question, Surprise, TimeToGoHome, Unreachable, UntilReached, Unsure
+from .sandbox_child import EXCEPTIONS, UNTIL_FIELDS, ActionFailed, Closed, Cutscene, LowEnergy, LowHealth, NotEnough, Question, Surprise, TimeToGoHome, Unreachable, UntilReached, Unsure
 
 SURE = 0.6  # the judge's least confidence for an answer to count
 MAX_MESSAGE = 1 << 20  # bytes in one message from a script
@@ -91,6 +91,44 @@ def vet(source: str) -> None:
         raise Rejected(f"line {ex.lineno}: SyntaxError: {ex.msg}") from None
     except ValueError as ex:
         raise Rejected(f"the script can't be compiled: {ex}") from None
+    if missing := undefined(source):
+        # a name nothing defines fails only when its line runs, the farmer having started, and costs a turn (v21: self, interact)
+        shown = ", ".join(f"{n!r} (line {line})" for n, line in missing[:4])
+        raise Rejected(f"{shown}: not defined in the script, and not in the SDK; the SDK's names are listed in your instructions "
+                       "(help(name) in a script shows one)")
+
+
+def undefined(source: str) -> list[tuple[str, int]]:
+    """Names the script reads that nothing defines: not the SDK's globals, not Python's builtins, not assigned, imported or a parameter
+    anywhere in the script. (Anywhere: a name assigned later in a loop is fine.)"""
+    import ast
+    import builtins
+    tree = ast.parse(source)
+    known = set(dir(builtins)) | set(API["functions"]) | set(API["globals"]) | set(API.get("classes") or {}) | SCRIPT_NAMES
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            known.add(node.id)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            known.add(node.name)
+        elif isinstance(node, ast.arg):
+            known.add(node.arg)
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            known.update((a.asname or a.name).split(".")[0] for a in node.names)
+            if isinstance(node, ast.ImportFrom) and any(a.name == "*" for a in node.names):
+                return []  # from x import *: anything may be defined
+        elif isinstance(node, ast.ExceptHandler) and node.name:
+            known.add(node.name)
+        elif isinstance(node, (ast.Global, ast.Nonlocal)):
+            known.update(node.names)
+        elif isinstance(node, ast.MatchAs) and node.name:
+            known.add(node.name)
+        elif isinstance(node, ast.MatchStar) and node.name:
+            known.add(node.name)
+    seen: dict[str, int] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id not in known and node.id not in seen:
+            seen[node.id] = node.lineno
+    return sorted(seen.items(), key=lambda p: p[1])
 
 
 # --- errors as the script's exceptions ---------------------------------------------------------------------
@@ -173,6 +211,7 @@ _COMMAND: list[str] | None = None  # tests put a fake script process here
 
 CHILD = wasm_host.CHILD.read_text()  # the sandbox's code as this session started: later edits to the file can't reach a running session
 API = api.spec()  # what the sandbox builds a script's globals from
+SCRIPT_NAMES = {"Tile", "Area", "print", "until", "help", "sdk", *EXCEPTIONS}  # the sandbox's own globals, besides the SDK's
 
 
 def command(limits: dict) -> list[str]:
