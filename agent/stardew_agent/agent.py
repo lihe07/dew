@@ -75,12 +75,25 @@ class AccountRefused(ModelFailed):
     """The gateway refused the account itself (no credits, a bad key, no access to the model): no later day would go better."""
 
 
+NO_EFFORT: set[str] = set()  # models the gateway refused a reasoning effort for
+
+
 async def ask(client: Any, **request: Any) -> Any:
     """One model request, asked again while the gateway refuses the account (it has been momentary: credits topped up, a balance at
     zero for a moment), then AccountRefused. The agent's and the planner's requests go through here."""
+    if request.get("model") in NO_EFFORT:
+        request.pop("extra_body", None)
     for wait in (*REFUSED_WAITS, None):
         try:
             return await client.messages.create(**request)
+        except anthropic.BadRequestError as ex:
+            # the gateway stopped taking a reasoning effort for qwen3.7-flash (2 Dec 2026: every run's agent stopped on it):
+            # without it the model reasons by its own default, so drop it for this model from now on
+            if "extra_body" in request and "parameter's value is not valid" in str(ex):
+                NO_EFFORT.add(request["model"])
+                request.pop("extra_body")
+                return await ask(client, **request)
+            raise
         except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as ex:
             if wait is None:
                 raise AccountRefused(f"the gateway refused the account: {ex.message[:300]}") from None

@@ -114,3 +114,25 @@ def test_old_replies_keep_the_start_of_their_thinking_and_their_scripts_as_a_lin
     assert recent[0]["text"].startswith("turn 11") and not recent[0]["text"].endswith("(cut)") and recent[1]["input"]["script"] == source
     b._trim()  # cut once: nothing more to do
     assert old[1]["input"]["script"] == "# (40 lines, ran earlier; cut)"
+
+
+def test_a_model_refusing_a_reasoning_effort_is_asked_again_without_it_from_then_on():
+    # 2 Dec 2026: the gateway began refusing output_config.effort for qwen3.7-flash, and every run's agent stopped
+    import anthropic, httpx
+    from stardew_agent import agent as agent_module
+    sent = []
+
+    class Messages:
+        async def create(self, **request):
+            sent.append(dict(request))
+            if "extra_body" in request:
+                raise anthropic.BadRequestError("A parameter's value is not valid for this model.", response=httpx.Response(400, request=httpx.Request("POST", "http://x")), body=None)
+            return "reply"
+
+    from types import SimpleNamespace
+    client = SimpleNamespace(messages=Messages())
+    agent_module.NO_EFFORT.clear()
+    assert asyncio.run(agent_module.ask(client, model="q", extra_body={"output_config": {"effort": "low"}})) == "reply"
+    assert asyncio.run(agent_module.ask(client, model="q", extra_body={"output_config": {"effort": "low"}})) == "reply"
+    assert ["extra_body" in r for r in sent] == [True, False, False]  # refused once, then never sent again
+    agent_module.NO_EFFORT.clear()
