@@ -167,3 +167,13 @@ def test_a_long_wait_keeps_the_cache_warm_with_one_token_requests_up_to_a_limit(
     asyncio.run(go())
     assert len(sent) == 3 and all(r["max_tokens"] == 1 and r["thinking"] == {"type": "disabled"} and "extra_body" not in r for r in sent)
     assert sent[0]["messages"] == b._last_request["messages"] and b.usage.refreshes == 3 and b.usage.cached == 2700
+
+
+def test_last_nights_news_isnt_in_the_next_mornings_first_message(make_agent):
+    # v42's Spring 10 opened with Spring 9's evening (18:20 go Saloon ... went_to_bed 8:10 pm, "Woken because: the day ended")
+    b, ctx, sent = make_agent([])
+    b.runner._trace.append("20:10 sleep  went_to_bed 8:10 pm")
+    b.runner.wake("the day ended")
+    asyncio.run(play(b, prompt="Morning report"))
+    first = last_text(sent[0])
+    assert first.startswith("Morning report") and "went_to_bed" not in first and "the day ended" not in first

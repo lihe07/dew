@@ -196,6 +196,9 @@ class Agent:
         (the planner's for the morning) starts at once, before the agent's first thought."""
         self.stop_reason = None
         self._stop.clear()
+        # last night's news (the evening's actions, "woken because: the day ended") isn't today's: the day's first turn opened with
+        # it after the morning report, as though the day had already ended
+        self.runner.take()
         self.runner.start()
         if opening:
             try:
