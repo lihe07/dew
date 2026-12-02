@@ -109,13 +109,15 @@ class Usage:
     output: int = 0
     web: int = 0
     seconds: float = 0
+    trims: int = 0  # cuts of stale context, each a cache miss
 
     def __str__(self) -> str:
         hit = self.cached / max(1, self.input + self.cached)
-        return f"{self.turns} turns, {self.input + self.cached:,} tokens in ({hit:.0%} cached), {self.output:,} out, {self.web} web lookups, {self.seconds:.0f}s thinking"
+        return f"{self.turns} turns, {self.input + self.cached:,} tokens in ({hit:.0%} cached), {self.output:,} out, {self.web} web lookups, {self.seconds:.0f}s thinking, {self.trims} trims"
 
 
-TRIM_AT = 20_000  # characters of stale context (about 5k tokens) worth one cache miss to cut
+TRIM_AT = 20_000  # characters of stale context (about 5k tokens), at the least, worth one cache miss to cut
+TRIM_SHARE = 0.5  # ...and at least this share of the whole context
 DOCS_KEPT = 4  # turns a doc result stays whole
 NEWS_KEPT = 4  # turns a wake-up's news (every action's result) stays whole
 REPLIES_KEPT = 4  # the agent's own replies kept whole: older ones keep the start of their thinking, and their scripts as a line
@@ -535,8 +537,13 @@ class Agent:
                     source = str(b["input"]["script"])
                     cuts.append((b, f"# ({source.count(chr(10)) + 1} lines, ran earlier; cut)"))
         stale = sum(len(json.dumps(b)) - len(short) for b, short in cuts)
-        if stale < TRIM_AT:
+        whole = len(json.dumps(self.messages))
+        # a cut makes the next request miss the cache for everything after it (the cache matches a whole earlier prefix), so it costs
+        # about a full uncached read: with cached tokens at a tenth of the price, it pays only once the stale part is a good share of
+        # the whole. v33 cut every few turns at the old 20k characters and read 56% of its tokens from the cache, not 99%.
+        if stale < max(TRIM_AT, whole * TRIM_SHARE):
             return
+        self.usage.trims += 1
         for b, short in cuts:
             if b.get("type") == "tool_result":
                 b["content"] = [{"type": "text", "text": short}]
