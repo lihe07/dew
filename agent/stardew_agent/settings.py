@@ -31,6 +31,8 @@ class Settings:
     version: str | None = None  # the agent version the dataset logs (default: the git commit, with -dirty for uncommitted changes)
     parent: str | None = None  # the version this one improves on, for the dataset's version tree (it must have been logged before)
     note: str = ""  # what this version changes, for the dataset
+    idle_wait_refusals: int = 3  # times wait() with nothing running (before 9pm) is refused in a row before it's taken; each is a turn
+    queue_first: bool = True  # wait() with nothing queued after the running script is refused once per script, asking for the next one
     keep_queue: bool = False  # after a script fails, the next queued script starts anyway while the agent reads why (to compare: by default the queue is cleared)
     budget: float = 0.0  # stop after the day whose model spend brings the run's total over this many USD (0: no limit; needs [prices] and the dataset)
     # [prices], last in the file: the dataset's cost of each model, "model" = [input, cache read, cache write, output] in USD

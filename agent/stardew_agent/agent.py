@@ -143,6 +143,8 @@ class Agent:
         self.ctx, self.model, self.system = ctx, model, system
         self.usage = Usage()
         self.messages: list[dict] = []  # what the model sees: old parts are cut down as they go stale
+        # each refusal of wait() is a paid turn (v39's Spring 3: 21 of its 75): settings, so their worth can be measured
+        self.idle_wait_refusals, self.queue_first = IDLE_WAIT_REFUSALS, True
         self.log: list[dict] = []  # the same, whole: the day as it happened, for the planner
         self.inbox: list[str] = []
         self._sent: list[tuple[float, str]] = []  # the player's messages not yet read, and when they came
@@ -347,7 +349,7 @@ class Agent:
                     return Outcome(f"not waiting: it's {clock // 100 % 12 or 12}:{clock % 100:02d}{'am' if clock >= 2400 else 'pm'}, nothing is running, and at 2am "
                                    "the farmer passes out wherever he is. Run a script now: more work, or sleep() (it walks home first)", ok=False)
                 refused = getattr(self, "_refused_idle_waits", 0)
-                if clock < IDLE_WAIT_FROM and refused < IDLE_WAIT_REFUSALS:
+                if clock < IDLE_WAIT_FROM and refused < self.idle_wait_refusals:
                     # an idle wait is an hour of the farmer standing still: v22's first day had 7; refusing only every other one let
                     # v28-keep idle through 4 of them (560 game minutes in a day)
                     self._refused_idle_waits = refused + 1
@@ -358,7 +360,7 @@ class Agent:
                 self._alarm = asyncio.get_running_loop().call_later(IDLE_WAKE, self.runner.wake, "an hour went by with nothing running")
                 return Outcome("nothing is running: you'll be woken in about an hour of game time (run a script to act sooner)")
             running = self.runner.script
-            if running is not None and not self.runner.waiting and getattr(self, "_asked_to_queue", None) is not running:
+            if self.queue_first and running is not None and not self.runner.waiting and getattr(self, "_asked_to_queue", None) is not running:
                 # the queue's about to run dry: when this script ends, the farmer waits while you think (half of all idle time)
                 self._asked_to_queue = running
                 return Outcome("not waiting yet: nothing is queued after the running script, so when it ends the farmer stands idle while "

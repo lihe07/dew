@@ -119,6 +119,7 @@ async def play(s: Settings) -> None:
         agent = Agent(ctx, api_key=key, model=s.model, system=PROMPT)
         agent.effort, agent.dataset = s.effort, dataset
         agent.runner.keep_queue = s.keep_queue
+        agent.idle_wait_refusals, agent.queue_first = s.idle_wait_refusals, s.queue_first
         if dataset:
             dataset.meter(agent.client)  # the day's spend: the agent's calls, and the planner's and web helper's, which share its client
         if (tinyfish := os.environ.get("TINYFISH_API_KEY")) and s.web:
