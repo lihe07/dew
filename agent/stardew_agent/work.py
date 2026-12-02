@@ -55,7 +55,11 @@ async def water(g: Game, within: set[Tile] | None = None) -> dict:
 
     async def act(tile: Tile) -> None:
         nonlocal watered
-        if (await g.read("player.held"))["water"] <= 0:
+        held = await g.read("player.held") or {}
+        if "water" not in held:  # something else in hand (v26: a snack eaten as energy ran low): the can again
+            await g.hold_tool("watering can")
+            held = await g.read("player.held") or {}
+        if (held.get("water") or 0) <= 0:
             await refill(g)
             await g.go([tile], beside=True)
         await g.swing(tile)
