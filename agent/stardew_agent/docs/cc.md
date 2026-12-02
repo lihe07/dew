@@ -31,7 +31,7 @@ A list of Bundle records, a snapshot:
 A bundle takes an item of the quality it asks or better, so a gold Parsnip also fills a plain Parsnip need: keep the gold ones for Quality Crops.
 
 ## CommunityCenter.give
-`cc.give(bundle=None)` (a bundle, or an item it takes, like `"Sunfish"`) walks to the Community Center and, room by room, opens the room's scroll and hands in everything you carry that its open bundles need, as you would by clicking: the game takes what fits. Bundles that what you carry finishes go first, then those asking for quality, and lower qualities are given first. A need of 99 can be made up of several stacks. Rewards are taken from the scroll as you go.
+`cc.give(bundle=None)` (a bundle, or an item it takes, like `"Sunfish"`) first takes from the farm's chests what the open bundles still need and you don't carry (returned as `"from_chests"`), then walks to the Community Center and, room by room, opens the room's scroll and hands in everything you carry that its open bundles need, as you would by clicking: the game takes what fits. Bundles that what you carry finishes go first, then those asking for quality, and lower qualities are given first. A need of 99 can be made up of several stacks. Rewards are taken from the scroll as you go.
 
 It gives only from the backpack: bundle items kept in a chest have to be taken out first (`chest.take(...)`, `docs("items/chests")`), so fetch them on the way: `cc.missing` says what to bring.
 

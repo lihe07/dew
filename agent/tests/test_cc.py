@@ -178,3 +178,31 @@ def test_give_reads_the_crafts_rooms_scroll_when_that_is_the_next_step():
     assert g.walked == ["CommunityCenter", (14, 23)] and out["count"] == 0 and "the Wizard writes tomorrow morning" in out["note"]
     with pytest.raises(ActionError, match="nothing more to do for them today"):  # looked at now: his letter comes tomorrow
         asyncio.run(g.give_bundles())
+
+
+def test_give_first_takes_from_the_farms_chests_what_the_bundles_still_need():
+    """The planner keeps bundle items in a chest; cc.give() fetches what's missing from the backpack before handing in."""
+    class Farm(Game):
+        did = []
+
+        async def read(self, what):
+            if isinstance(what, dict) and "object_rows" in what.get("from", ""):
+                return [{"x": 64, "y": 15, "Items": [stack("Leek", 3), stack("Wood", 50)]}]
+            return await super().read(what)
+
+        async def open_chest(self, place, tile):
+            self.did.append(("open", place, tuple(tile)))
+
+        async def container(self, action, query="all", count=None):
+            self.did.append((action, query, count))
+            self.values["inventory"] = self.values["inventory"] + [stack(query, count)]
+            return {"moved": [f"{query} x{count}"], "count": count}
+
+        async def close_menu(self):
+            self.did.append(("close",))
+
+    rows = [row(13, "Spring Foraging", 1, [need("Leek"), need("Daffodil")]), row(0, "Spring Crops", 0, [need("Parsnip")], open=False)]
+    g = Farm({"player.bundles": rows, "inventory": [], "player.mailReceived": ["ccDoorUnlock"], "player.reads_junimo": True})
+    assert asyncio.run(g.fetch_for_bundles(rows)) == ["Leek x1"]  # one Leek, as the bundle takes; no Wood, which no open bundle needs
+    assert g.did == [("open", "Farm", (64, 15)), ("take", "Leek", 1), ("close",)]
+    assert asyncio.run(g.fetch_for_bundles(rows)) == []  # carried now: nothing more to fetch

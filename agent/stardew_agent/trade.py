@@ -302,6 +302,47 @@ class Trade:
             raise ActionError(f"looked at the Crafts Room's scroll at {list(NOTES[1])}, but the game didn't take it as read")
         return True
 
+    async def fetch_for_bundles(self, rows: list[dict]) -> list[str]:
+        """Take from the farm's chests what the open, unfinished bundles still need and the backpack doesn't hold enough of (the
+        planner stores bundle items in a chest; agents fumbled fetching them). Returns what was taken, like ["Leek x1"]."""
+        needs: dict[tuple[str, int], int] = {}
+        for b in rows:
+            if b["open"] and not b["done"]:
+                for i in b["items"]:
+                    if not i["given"] and i["name"] != "gold":
+                        key = (i["name"], i["quality"])
+                        needs[key] = max(needs.get(key, 0), i["count"])
+        carried = await self.inventory()
+        short = {k: n - sum(s["stack"] for s in carried if s["name"] == k[0] and s["quality"] >= k[1]) for k, n in needs.items()}
+        short = {k: n for k, n in short.items() if n > 0}
+        if not short:
+            return []
+        chests = await self.read({"from": "locations['Farm'].object_rows", "where": "kind == 'chest'", "select": ["x", "y", "Items"]}) or []
+        taken: list[str] = []
+        for chest in chests:
+            here = [(k, i) for i in chest.get("Items") or [] if i for k in list(short) if i["name"] == k[0] and i.get("quality", 0) >= k[1] and short.get(k, 0) > 0]
+            if not here:
+                continue
+            await self.open_chest("Farm", (chest["x"], chest["y"]))
+            try:
+                for k, i in here:
+                    if short.get(k, 0) <= 0:
+                        continue
+                    name = i["name"] + quality(i)
+                    got = (await self.container("take", name, min(short[k], i["stack"])))["count"]
+                    if got:
+                        short[k] -= got
+                        taken.append(f"{name} x{got}")
+            except ActionError as ex:
+                if "full" not in str(ex):
+                    raise
+                break  # the backpack is full: hand in what there is
+            finally:
+                await self.close_menu()
+            if not any(n > 0 for n in short.values()):
+                break
+        return taken
+
     async def give_bundles(self, wanted: str | None = None) -> dict:
         """At the Community Center, hand in what the bundles need (or only the bundle named) through the Junimos' scrolls: for each
         room, open its scroll, click each bundle, shift-click in the stacks the game lights up, take the rewards, close it."""
@@ -311,7 +352,9 @@ class Trade:
             return {"given": [], "count": 0, "completed": [], "rooms_done": 0,
                     "note": "read the Crafts Room's scroll, which you can't read yet: the Wizard writes tomorrow morning. Then read_mail() "
                             "and go to the WizardHouse (Cindersap Forest) for his scene, and the bundles open"}
-        rows, items = await self.bundles(), await self.inventory()
+        rows = await self.bundles()
+        fetched = await self.fetch_for_bundles(rows) if wanted is None else []
+        items = await self.inventory()
         if wanted is not None:
             found = next((b for b in rows if b["name"].lower() == wanted.lower()), None)
             # an item's name, like "Sunfish" (v15 asked for it so): the open, unfinished bundle that takes it
@@ -325,6 +368,8 @@ class Trade:
         else:
             todo = [b for b in rows if b["open"] and not b["done"] and coverable(b, items)]
         out: dict = {"given": [], "count": 0, "completed": []}
+        if fetched:
+            out["from_chests"] = fetched
         rewards: list[str] = []
         stopped = left = None
 
