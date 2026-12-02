@@ -469,6 +469,25 @@ def compile_script(source: str) -> CodeType:
     return compile(ast.fix_missing_locations(tree), "<script>", "exec")
 
 
+class SdkFinder:
+    """Finds the SDK under any module name agents guess for it: sdk.facts, sdksdk, stardew, stardew_agent.api..."""
+
+    def __init__(self, sdk: Any) -> None:
+        self.sdk = sdk
+
+    def find_spec(self, name: str, path: Any = None, target: Any = None) -> Any:
+        if not name.lower().startswith(("sdk", "stardew")):
+            return None
+        import importlib.machinery
+        return importlib.machinery.ModuleSpec(name, self)
+
+    def create_module(self, spec: Any) -> Any:
+        return self.sdk
+
+    def exec_module(self, module: Any) -> None:
+        pass
+
+
 def main() -> None:
     start = json.loads(sys.stdin.readline())
     source = start["source"]
@@ -482,6 +501,8 @@ def main() -> None:
     sdk = types.ModuleType("sdk", "The SDK: its names are already the script's globals, so `from sdk import *` changes nothing.")
     sdk.__dict__.update({k: v for k, v in globals_.items() if not k.startswith("__")})
     sys.modules["sdk"] = sdk  # agents wrote `from sdk import *` and the script failed at line 1
+    sdk.__path__ = []  # a package, so sdk.facts and the like can be found
+    sys.meta_path.insert(0, SdkFinder(sdk))  # and any sdk... or stardew... name is the same module (v41: sdk.facts, sdksdk)
     follow_lines(code, channel)
     try:
         exec(code, globals_)

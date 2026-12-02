@@ -460,3 +460,12 @@ def test_a_script_just_started_isnt_replaced_but_can_be_dropped(make_runner, act
         await r.halt("test over")
 
     asyncio.run(go())
+
+
+def test_the_sdk_imports_under_any_name_agents_guess(make_runner, acts):
+    # v41-loose's first day: five scripts failed on `from sdk.facts import Area` and `from sdksdk import Area`
+    r, ctx = make_runner()
+    why = asyncio.run(run_script(r, "from sdk import Tile\nfrom sdk.facts import Area\nfrom sdksdk import screen\nimport stardew\n"
+                                    "plant('Parsnip Seeds', Area(1, 1, 1, 2))\n"))
+    assert "error" not in str(why).lower(), why
+    assert names(acts) == ["plant"]
