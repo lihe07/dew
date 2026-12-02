@@ -480,9 +480,14 @@ class Agent:
     def _count(self, response: Any, seconds: float) -> None:
         self.usage.turns += 1
         fresh, now = response.usage.input_tokens or 0, time.monotonic()
-        if fresh > MISS_TOKENS:  # where the cache missed, and how long after the last request (its entries last about 5 minutes)
-            gap = now - seconds - getattr(self, "_answered_at", now - seconds)
-            self.usage.misses.append(f"#{self.usage.turns} {fresh // 1000}k after {gap:.0f}s")
+        sent = [json.dumps(m, sort_keys=True) for m in self.messages]
+        if fresh > MISS_TOKENS:  # where the cache missed, how long after the last request (its entries last about 5 minutes), and
+            gap = now - seconds - getattr(self, "_answered_at", now - seconds)  # the first message that isn't as it was then
+            before = getattr(self, "_sent", [])
+            changed = next((i for i, (a, b) in enumerate(zip(before, sent)) if a != b), None)
+            where = f", message {changed} of {len(sent)} changed ({self.messages[changed]['role']}: {', '.join(b.get('type', '?') for b in self.messages[changed]['content']) if isinstance(self.messages[changed]['content'], list) else 'text'})" if changed is not None else ""
+            self.usage.misses.append(f"#{self.usage.turns} {fresh // 1000}k after {gap:.0f}s{where}")
+        self._sent = sent
         self._answered_at = now
         self.usage.input += response.usage.input_tokens or 0
         self.usage.cached += getattr(response.usage, "cache_read_input_tokens", 0) or 0
