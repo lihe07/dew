@@ -348,3 +348,14 @@ def test_low_energy_eats_a_snack_but_not_what_a_bundle_needs(make_runner):
     assert asyncio.run(r._danger("gather", {})) is None and ate == ["Salmonberry"]  # no LowEnergy: the day goes on
     ctx.game.values.update({"player.energy": 10, "inventory": [{"name": "Leek", "energy": 40, "price": 60, "stack": 1, "quality": 0}]})
     assert type(asyncio.run(r._danger("gather", {}))).__name__ == "LowEnergy"  # only a bundle's Leek: warn instead
+
+
+@needs_wasm
+def test_a_script_repeating_itself_to_no_effect_is_ended(make_runner, acts):
+    """v22's script went fish (backpack full) -> FishShop (closed) for three hours, catching its own errors: five times the same
+    action and result, changing nothing, end the script and wake the agent."""
+    acts.errors["go"] = "the way to FishShop is closed: It's locked... (Open 9:00am - 5:00pm)"
+    r, _ = make_runner()
+    why = asyncio.run(run_script(r, "while True:\n    try:\n        go('FishShop')\n    except ActionFailed:\n        pass", timeout=6))
+    assert len(why) == 1 and "it repeated itself to no effect" in why[0] and "5 times" in why[0]
+    assert names(acts) == ["go"] * 5

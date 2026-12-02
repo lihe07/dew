@@ -40,6 +40,7 @@ MAX_LOG_CHARS = 40_000  # logged characters per script
 HEARD = {"bubble", "chat", "dialogue", "event", "letter", "level", "message", "question"}  # journal entries the judge is shown as recent events
 LOW_HEALTH = 0.3  # of the maximum
 LOW_ENERGY = 15
+LOOP_LIMIT = 5  # the same action with the same result, changing nothing, this often in one script: it's a loop, and it's ended
 HOME_SLACK = 15  # game minutes to spare, arriving home by midnight
 
 
@@ -232,6 +233,7 @@ class Script:
     query: bool = False  # a read-only script beside the running one: its prints are its answer
     output: list[str] = field(default_factory=list)
     untils: list[dict] = field(default_factory=list)  # its open `with until(...)` blocks, outermost first: block, conditions, start
+    fruitless: dict[str, int] = field(default_factory=dict)  # actions that changed nothing, by what they said: a loop repeats them
 
     def stop(self, why: str) -> Stopped:
         """Mark it stopped on purpose; returns the Stopped to raise."""
@@ -741,6 +743,14 @@ class Runner:
             if self.ctx.finished:
                 self.wake("the day ended")
                 raise script.stop("the day ended")
+            if not (outcome.shown or {}).get("journal"):  # nothing gained, lost, said or seen
+                said = f"{re.sub(r'^#[0-9]+ ', '', job.label)} -> {outcome.text.splitlines()[0][:100]}"  # without the action's number
+                script.fruitless[said] = script.fruitless.get(said, 0) + 1
+                if script.fruitless[said] >= LOOP_LIMIT:
+                    # v22's script went fish (backpack full) -> FishShop (closed) for three hours, catching its own errors
+                    reason = f"it repeated itself to no effect: {said} ({LOOP_LIMIT} times)"
+                    script.stopped, script.outcome = reason, ("killed", reason)
+                    raise Stopped(reason)
             if raised:
                 raise raised
             if isinstance(value, dict) and value.get("needs_choice"):
