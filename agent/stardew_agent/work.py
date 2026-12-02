@@ -285,6 +285,15 @@ async def gather(g: Game, targets: set[str] | list[Tile], area: list[int] | None
             out += [t for t in listed if t not in found and t not in swung]
         return out
 
+    async def paced_out() -> None:
+        """On the farm, axe, pickaxe and hoe work keeps energy for the rest of the day: raises Paced when it runs ahead of the clock."""
+        nonlocal paced
+        s = await g.read({"energy": "player.energy", "most": "player.max_energy", "clock": "time.clock", "text": "time.text"})
+        if s["energy"] < (keep := reserve(s["clock"], s["most"])):
+            paced = (f"stopped at {int(s['energy'])} energy: at {s['text']} the day's pace keeps {keep} for the rest of it "
+                     "(watering, fishing, foraging, cc.give()); go on later, or eat first")
+            raise Paced(paced)
+
     async def act(tile: Tile) -> str | None:
         nonlocal full, done
         near = [tile[0] - 2, tile[1] - 2, tile[0], tile[1]]  # a big stump's corner is up to 2 tiles up and left of it
@@ -292,19 +301,16 @@ async def gather(g: Game, targets: set[str] | list[Tile], area: list[int] | None
         touched.append(tile)
         if thing is None:
             if tool and listed is not None and tile not in swung:
+                if farm and tool in ("axe", "pickaxe", "hoe"):  # v24 hoed itself down to 4 energy by 11am
+                    await paced_out()
                 swung.add(tile)
                 await g.hold_tool(tool)
                 await g.swing(tile)
                 done += 1
             return None
         kind = thing["kind"]
-        if farm and (tool or TOOLS[kind]) in ("axe", "pickaxe"):
-            s = await g.read({"energy": "player.energy", "most": "player.max_energy", "clock": "time.clock", "text": "time.text"})
-            if s["energy"] < (keep := reserve(s["clock"], s["most"])):
-                nonlocal paced
-                paced = (f"stopped clearing at {int(s['energy'])} energy: at {s['text']} the day's pace keeps {keep} for the rest of it "
-                         "(watering, fishing, foraging, cc.give()); clear more later, or eat first")
-                raise Paced(paced)
+        if farm and (tool or TOOLS[kind]) in ("axe", "pickaxe", "hoe"):
+            await paced_out()
         if TOOLS[kind] or thing.get("scythe"):
             await take_tool(g, tool or TOOLS[kind] or "scythe")
             idle = 0  # swings in a row which cost no energy: they didn't land (the axe, pickaxe and hoe always cost some)
