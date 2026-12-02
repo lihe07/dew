@@ -178,7 +178,7 @@ class Here(Place):
                     rows = await look.find_rows(ctx.game, k, None if name is None else b.text(name, "name"))
                     out += [(abs(r["x"] - me[0]) + abs(r["y"] - me[1]), Thing.at(place, k, r["text"], r["x"], r["y"])) for r in rows]
             return [t for _, t in sorted(out, key=lambda p: p[0])][:100]
-        if kind in ("chests", "people"):
+        if (kind := work.kind_of(kind, ("chests", "people")) or kind) in ("chests", "people"):  # "chest" and "npc" too
             raise TypeError(f"use here.{kind}: it gives {'Chest' if kind == 'chests' else 'Person'} records, with their methods")
         if (canonical := work.kind_of(kind, look.FINDABLE)) is None:
             if name is None and isinstance(kind, str) and kind[:1].isupper() and (rows := await look.find_rows(ctx.game, "forage", kind)):  # a forage's name, like "Leek"
