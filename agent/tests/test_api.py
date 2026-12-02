@@ -125,8 +125,8 @@ def test_sleep_and_a_profession_choice_end_the_day_and_raw_input_is_limited(ctx,
     assert not ctx.finished
     monkeypatch.setattr(work, "evening", evening)
     ctx.finished = False
-    ctx.game.values["time.clock"] = 1830
-    call(ctx, "sleep", force=True)  # in the evening it does
+    ctx.game.values["time.clock"] = 2030
+    call(ctx, "sleep", force=True)  # from 8pm it does
     assert ctx.finished and len(evenings) == 2
     ctx.finished = False
     ctx.game.values.update({"time.clock": 1900, "player.energy": 40, "inventory": [{"name": "Salmonberry", "energy": 25, "price": 5, "stack": 2, "quality": 0}]})

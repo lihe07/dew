@@ -17,7 +17,7 @@ from .screen import with_menu
 from .where import Area, Thing, Tile, tile
 
 
-FORCE_FROM = 1800  # sleep(force=True) skips the early-night checks only from this clock time
+FORCE_FROM = 2000  # sleep(force=True) skips the early-night checks only from this clock time (agents force by habit: v25 at 7:10pm)
 EARLY_NIGHT = 2100  # sleep() before this clock time...
 SPARE_ENERGY = 0.25  # ...with this share of max energy left refuses, unless forced
 
@@ -74,7 +74,7 @@ class World(Api):
     @action
     async def sleep(self, ctx: Any, force: Any = False) -> Any:
         """Go home to bed: the day ends. Before 9pm with energy to spare (or food to eat), it first clears the farm until 9pm or until
-        tired, then goes; force=True (from 6pm) goes at once."""
+        tired, then goes; force=True (from 8pm) goes at once."""
         if ctx.today and await ctx.game.read("time.total") != ctx.today:  # an earlier sleep() went to bed and the night passed
             ctx.finished = True
             return {"went_to_bed": "earlier: the night has passed"}
