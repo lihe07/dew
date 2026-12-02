@@ -380,3 +380,25 @@ def test_an_sdk_global_read_for_an_attribute_it_lacks_is_turned_away_with_what_w
     assert unknown_attributes("farmer = 5\nprint(farmer.time)") == []  # reassigned: not the SDK's
     with pytest.raises(Rejected, match="line 1: farmer has no 'time'; use day.time"):
         vet("print(farmer.time)")
+
+
+@needs_wasm
+def test_with_keep_queue_the_next_script_starts_after_a_failure(make_runner, acts):
+    """Failures were the largest idle cause, each about an hour of the farmer waiting: with keep_queue, the queue goes on."""
+    r, _ = make_runner()
+    r.keep_queue = True
+    acts.errors["fish"] = "there's nowhere reachable to fish from here"
+
+    async def go():
+        r.start()
+        await r.run("fish()", "fish")
+        await r.run("water()", "water")  # queued in slot 2
+        await until(lambda: "water" in [n for n, _ in acts.log], 3)
+        _, _, why = r.take()
+        await until(lambda: r.script is None, 3)
+        await r.halt("test over")
+        return why
+
+    why = asyncio.run(go())
+    assert [n for n, _ in acts.log] == ["fish", "water"]
+    assert any("the next queued script started anyway: water" in w for w in why)

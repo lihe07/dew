@@ -349,6 +349,7 @@ class Runner:
         self.waiting: list[tuple[str, str]] = []  # scripts in slots 2 and 3: (source, goal)
         self.printed: list[tuple[float, str]] = []  # what the script printed (and when), until the agent reads it
         self.idle_time = Idle()  # the day's time with nothing running
+        self.keep_queue = False  # after a failure, the next queued script starts anyway (a setting, to compare)
         self.idle_cause = "morning"  # what left nothing running now (one of CAUSES)
 
     # --- control -------------------------------------------------------------------------------------------
@@ -702,7 +703,10 @@ class Runner:
         if how == "done" and self.waiting:  # the next one goes on at once: the agent queued it
             asyncio.get_running_loop().create_task(self._start_next())
             return
-        if how in ("error", "killed") and self.waiting:  # what's queued may have depended on this one: you decide again
+        if how == "error" and self.waiting and self.keep_queue:  # the next goes on while the agent reads the failure (a setting, to compare)
+            self._why.append(f"the next queued script started anyway: {self.waiting[0][1]} (replace it in slot 1 if it depended on this one)")
+            asyncio.get_running_loop().create_task(self._start_next())
+        elif how in ("error", "killed") and self.waiting:  # what's queued may have depended on this one: you decide again
             self._why.append(f"the queue was cleared: {'; '.join(goal for _, goal in self.waiting)}")
             self.waiting = []
         if how == "done":
