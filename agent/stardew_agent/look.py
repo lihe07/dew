@@ -221,6 +221,29 @@ async def tile(g: Game, at: list[int]) -> dict:
     return {**{k: v[0] for k, v in rows.items() if v}, "walkable": grid["pass"][0] != "#", "water": grid["water"][0] == "1" or None, "diggable": grid["dig"][0] == "1" or None}
 
 
+async def tiles_at(g: Game, ats: list[tuple[int, int]]) -> dict[tuple[int, int], dict]:
+    """What tile() says for each of these tiles, in one read over the rectangle around them (v34 and v39 read hundreds of tiles one
+    at a time, an hour of game time). Tiles outside the map are left out."""
+    x0, x1, y0, y1 = min(x for x, _ in ats), max(x for x, _ in ats), min(y for _, y in ats), max(y for _, y in ats)
+    where = f"x >= {x0} and x <= {x1} and y >= {y0} and y <= {y1}"
+    rows = await g.read({"object": {"from": "location.object_rows", "where": where}, "terrain": {"from": "location.terrain", "where": where},
+                         "npc": {"from": "location.npcs", "where": where, "select": ["name", "x", "y"]}, "exit": {"from": "location.exits", "where": where, "select": ["to", "x", "y"]},
+                         "action": {"from": "location.actions", "where": where, "select": ["action", "x", "y"]},
+                         "grid": {"$grid": {"rect": [x0, y0, x1 - x0 + 1, y1 - y0 + 1], "layers": ["pass", "water", "dig"]}}})
+    grid = rows.pop("grid")
+    by: dict[tuple[int, int], dict] = {}
+    for kind, found in rows.items():
+        for r in found or []:
+            by.setdefault((r["x"], r["y"]), {}).setdefault(kind, r)
+    out = {}
+    for x, y in ats:
+        i, j = x - grid.get("x", x0), y - grid.get("y", y0)
+        if not (0 <= j < len(grid["pass"]) and 0 <= i < len(grid["pass"][j])):
+            continue
+        out[(x, y)] = {**by.get((x, y), {}), "walkable": grid["pass"][j][i] != "#", "water": grid["water"][j][i] == "1" or None, "diggable": grid["dig"][j][i] == "1" or None}
+    return out
+
+
 SYMBOLS = {"@": "you", ".": "walkable", "#": "blocked", "~": "water", "T": "tree", "t": "sapling", "o": "stone", "w": "weeds", "/": "twig", '"': "grass", "S": "stump/log/boulder", "h": "tilled", "c": "crop, dry",
            "v": "crop, watered", "R": "crop ready", "x": "dead crop", "f": "forage", "O": "object/machine", "$": "chest", "N": "person", "M": "monster", "A": "animal", "D": "door", ">": "exit", "!": "interactable",
            "F": "furniture", "L": "ladder", "B": "bush", "%": "building", "*": "artifact spot", "i": "item on the ground"}

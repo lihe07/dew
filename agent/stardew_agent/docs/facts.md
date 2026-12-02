@@ -80,11 +80,12 @@ print(here.map(20))
 ## Here.info
 `here.info(tile)`
 
-What's on one tile here, as a TileInfo: `.walkable`, `.water`, `.diggable` (can be hoed), `.object` (its name), `.terrain` (its kind), `.npc` (who stands there), `.exit` (where it leads) and `.action` (a tile action, like a counter); each is None when there's nothing of it. `tile` is a Tile or `(x, y)`, or a thing with a `.tile`; an Area or a list raises `TypeError` (for an Area, pass its `.center`). Raises `ActionFailed` for a tile outside the map, or a tile in another place (`those tiles are in Town, and you're in Farm: go there first`); `here.map`'s `center` is checked the same way.
+What's on one tile here, as a TileInfo: `.walkable`, `.water`, `.diggable` (can be hoed), `.object` (its name), `.terrain` (its kind), `.npc` (who stands there), `.exit` (where it leads) and `.action` (a tile action, like a counter); each is None when there's nothing of it. `tile` is a Tile or `(x, y)`, or a thing with a `.tile`. Given an Area or a list of tiles (up to 2500), it returns a list of TileInfo, one per tile, read all at once: far faster than asking tile by tile in a loop, which can take an hour of game time. To find every tile of a kind, `here.find(kind)` ("tillable", "water"...) is quicker still. Raises `ActionFailed` for a tile outside the map, or a tile in another place (`those tiles are in Town, and you're in Farm: go there first`); `here.map`'s `center` is checked the same way.
 
 ```python
 t = here.info((64, 15))
 print(t.object, t.walkable)
+dry = [t.tile for t in here.info(Area(60, 15, 70, 22)) if t.diggable and not t.object]
 ```
 
 ## places

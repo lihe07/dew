@@ -129,7 +129,11 @@ def test_info_takes_one_tile_here(monkeypatch):
     monkeypatch.setattr(look, "tile", returns({"walkable": True, "water": None, "diggable": True}))
     here = FakeGame()
     assert call(here, "Here.info", Tile(x=3, y=4, place="Farm")).f["walkable"]
-    for args, error, match in [([Area(x1=0, y1=0, x2=1, y2=1)], TypeError, "one tile.*not an Area"), ([[1, 2, 3]], TypeError, "tile must be"),
+    # an Area (or a list of tiles) is read all at once: v39 read 450 tiles one by one for an hour of game time
+    monkeypatch.setattr(look, "tiles_at", lambda g, ats: returns({at: {"walkable": True, "water": None, "diggable": at == (1, 1)} for at in ats})(g, ats))
+    many = call(here, "Here.info", Area(x1=0, y1=0, x2=1, y2=1))
+    assert [(i.f["x"], i.f["y"], i.f["diggable"]) for i in many] == [(0, 0, False), (1, 0, False), (0, 1, False), (1, 1, True)]
+    for args, error, match in [([[1, 2, 3]], TypeError, "must be"),
                                ([Tile(x=3, y=4, place="Town")], ActionError, "those tiles are in Town, and you're in Farm")]:
         with pytest.raises(error, match=match):
             call(here, "Here.info", *args)

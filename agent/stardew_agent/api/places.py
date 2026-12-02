@@ -14,6 +14,8 @@ from ..trade import counter
 from . import base as b
 from .base import Api, fact, field
 from .people import Person
+
+MAX_INFO = 2500  # tiles here.info reads in one call
 from .trade import Blacksmith, Chest, Shop
 from . import where
 from .where import Area, Thing, tile
@@ -211,13 +213,24 @@ class Here(Place):
         return render(await look.tile_map(ctx.game, b.number(radius, "radius", 3, 45), at))
 
     @fact
-    async def info(self, ctx: Any, tile: Any) -> TileInfo:
-        """What's on one tile here."""
-        at = await self._one(ctx, tile, "tile")
-        found = await look.tile(ctx.game, list(at))
+    async def info(self, ctx: Any, tile: Any) -> Any:
+        """What's on one tile here; given an Area or a list of tiles, a list of TileInfo, read all at once."""
         names = {"object": "name", "terrain": "kind", "npc": "name", "exit": "to", "action": "action"}
-        return TileInfo(x=at[0], y=at[1], tile=where.tile(*at, await self._name(ctx)), walkable=found["walkable"], water=bool(found["water"]), diggable=bool(found["diggable"]),
-                        **{k: found[k][v] if k in found else None for k, v in names.items()})
+        place = await self._name(ctx)
+
+        def info(at: tuple[int, int], found: dict) -> TileInfo:
+            return TileInfo(x=at[0], y=at[1], tile=where.tile(*at, place), walkable=found["walkable"], water=bool(found["water"]), diggable=bool(found["diggable"]),
+                            **{k: found[k][v] if k in found else None for k, v in names.items()})
+
+        many = isinstance(tile, b.Api) and type(tile).__name__ == "Area" or isinstance(tile, (list, set)) and not (len(tile) == 2 and all(isinstance(v, int) for v in tile))
+        if many:
+            ats = await b.tiles(ctx, tile)
+            if len(ats) > MAX_INFO:
+                raise TypeError(f"info reads up to {MAX_INFO} tiles at once, not {len(ats)}: here.find(kind) and here.map() cover a whole place")
+            found = await look.tiles_at(ctx.game, ats)
+            return [info(at, found[at]) for at in ats if at in found]
+        at = await self._one(ctx, tile, "tile")
+        return info(at, await look.tile(ctx.game, list(at)))
 
 
 class TileInfo(Api):
