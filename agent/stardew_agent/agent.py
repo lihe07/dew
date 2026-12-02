@@ -128,7 +128,7 @@ class Usage:
 
 
 TRIM_AT = 20_000  # characters of stale context (about 5k tokens), at the least, worth one cache miss to cut
-TRIM_SHARE = 0.5  # ...and at least this share of the whole context
+TRIM_SHARE = 0.3  # ...and at least this share of the whole context (qwen's cached price is a fifth of fresh: a cut pays back in ~4x(whole/stale) turns)
 MISS_TOKENS = 4000  # fresh tokens in one request that count as a cache miss in the day's usage line
 KEEP_WARM = 240  # seconds between cache refreshes while waiting on a script (the gateway's cache lasts about 5 minutes)
 KEEP_WARM_MAX = 4  # refreshes in one wait: each costs about a tenth of a miss
