@@ -96,6 +96,12 @@ class World(Api):
                     raise ActionError(f"not sleeping yet: cleared {evening.get('cleared', 0)} on the farm before bed (got {got}), but it's "
                                       f"{now['text']} with {int(now['energy'])} energy: the day isn't over. Plan the rest: fish, forage, "
                                       "the mines, greet, cc.give(); sleep(force=True) from 6pm if you mean it")
+            elif s["clock"] < EVENING_FROM and s["energy"] > 0:
+                # tired with no food, but low energy only stops tool work: v28 went to bed at 2:10pm with 40 energy and 400g
+                money = await ctx.game.read("player.money")
+                raise ActionError(f"not sleeping yet: it's {await ctx.game.read('time.text')} and energy is low ({int(s['energy'])}), but that only "
+                                  f"stops tool work. With {money}g, buy food and eat it (Pierre's, the Saloon), or do what costs no energy: "
+                                  "forage, cc.give(), sell, greet people. Bed from 6pm")
         result = await ctx.game.sleep()
         ctx.finished = True
         return {"evening": evening, **result} if evening else result

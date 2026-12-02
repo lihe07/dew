@@ -123,6 +123,14 @@ def test_sleep_and_a_profession_choice_end_the_day_and_raw_input_is_limited(ctx,
     with pytest.raises(ActionError, match="not sleeping yet: cleared 58 on the farm before bed"):
         call(ctx, "sleep")
     assert not ctx.finished
+    ctx.game.values.update({"player.energy": 40, "time.clock": 1410, "time.text": "2:10 pm", "player.money": 400})  # tired, no food
+    with pytest.raises(ActionError, match="energy is low .40., but that only stops tool work. With 400g, buy food"):
+        call(ctx, "sleep")  # v28 went to bed at 2:10pm: low energy stops tool work, not the day
+    assert not ctx.finished
+    ctx.game.values["time.clock"] = 1800
+    call(ctx, "sleep")  # from 6pm, tired is bedtime
+    assert ctx.finished
+    ctx.finished = False
     monkeypatch.setattr(work, "evening", evening)
     ctx.finished = False
     ctx.game.values["time.clock"] = 2030
