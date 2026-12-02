@@ -431,3 +431,14 @@ def test_an_area_in_a_script_is_its_tiles_row_by_row(make_runner, acts):
                                     "assert a[:4] == [Tile(1, 1), Tile(2, 1), Tile(3, 1), Tile(1, 2)]\nplant('Parsnip Seeds', a[:2])\n"))
     assert "error" not in str(why).lower(), why
     assert acts.log[-1][1]["where"] == ["(1,1)", "(2,1)"]
+
+
+def test_a_break_in_an_until_block_leaves_it_and_one_at_the_top_ends_the_script(make_runner, acts):
+    # v37's Spring 7: three scripts refused for "'break' outside loop", each meaning "leave this until block now"
+    r, ctx = make_runner()
+    asyncio.run(run_script(r, "with until(time='9:00 pm'):\n    water()\n    if True:\n        break\n    fish()\nplant('Parsnip Seeds', [(1, 2)])\n"
+                              "if True:\n    break\ngather('forage')\n"))
+    assert names(acts) == ["water", "plant"]  # left the block before fish; the top-level break ended the script before gather
+    vet("for i in range(2):\n    break\n")  # an ordinary break is as it was
+    with pytest.raises(Rejected, match="line 2: SyntaxError: 'break' outside loop"):
+        vet("def f():\n    break\n")

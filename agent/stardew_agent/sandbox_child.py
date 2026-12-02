@@ -9,6 +9,7 @@ Records go both ways as {"$": class, "ref": {...}, "f": {fields}}. The parent tr
 
 from __future__ import annotations
 
+import ast
 import json
 import sys
 import types
@@ -409,12 +410,71 @@ def namespace(channel: Channel, api: dict) -> dict[str, Any]:
 # --- running ----------------------------------------------------------------------------------------------
 
 
+class _Loose(ast.NodeTransformer):
+    """`break` (or `continue`) where Python has no loop for it: in a `with until(...)` block, it leaves the block; at the top of the
+    script, it ends the script (v37's agent wrote it three times in a day, meaning that, and each script was refused)."""
+
+    def __init__(self) -> None:
+        self.loops = 0
+
+    def _loop(self, node: Any) -> Any:
+        self.loops += 1
+        self.generic_visit(node)
+        self.loops -= 1
+        return node
+
+    visit_For = visit_While = visit_AsyncFor = _loop
+
+    def visit_FunctionDef(self, node: Any) -> Any:
+        return node  # a function's own body is its business
+
+    visit_AsyncFunctionDef = visit_Lambda = visit_ClassDef = visit_FunctionDef
+
+    def visit_With(self, node: Any) -> Any:
+        self.generic_visit(node)
+        if not self.loops and any(isinstance(i.context_expr, ast.Call) and getattr(i.context_expr.func, "id", None) == "until" for i in node.items) \
+                and loose(node.body):
+            node.body = [once(node.body)]
+        return node
+
+
+def loose(body: list) -> bool:
+    """Whether a break or continue in these statements has no loop of its own."""
+    for st in body:
+        if isinstance(st, (ast.Break, ast.Continue)):
+            return True
+        if isinstance(st, (ast.For, ast.While, ast.AsyncFor, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            continue
+        for field in ("body", "orelse", "finalbody", "handlers"):
+            inner = getattr(st, field, None)
+            if isinstance(inner, list) and loose([b for h in inner for b in (h.body if isinstance(h, ast.ExceptHandler) else [h])]):
+                return True
+        if isinstance(st, ast.Match) and any(loose(c.body) for c in st.cases):
+            return True
+    return False
+
+
+def once(body: list) -> Any:
+    """These statements in a loop that runs once, at their own lines."""
+    loop = ast.For(target=ast.Name(id="_once_", ctx=ast.Store()), iter=ast.Tuple(elts=[ast.Constant(0)], ctx=ast.Load()), body=body, orelse=[])
+    return ast.copy_location(loop, body[0])
+
+
+def compile_script(source: str) -> CodeType:
+    """The script compiled, with a loose break or continue made to mean what it says (see _Loose). Raises SyntaxError as compile does."""
+    tree = ast.parse(source, "<script>")
+    tree = _Loose().visit(tree)
+    if loose(tree.body):
+        tree.body = [once(tree.body)]
+    return compile(ast.fix_missing_locations(tree), "<script>", "exec")
+
+
 def main() -> None:
     start = json.loads(sys.stdin.readline())
     source = start["source"]
     channel = Channel()
     try:
-        code = compile(source, "<script>", "exec")
+        code = compile_script(source)
     except SyntaxError as ex:
         channel.send({"error": "SyntaxError", "message": str(ex.msg), "line": ex.lineno or 0, "source_line": (ex.text or "").strip()})
         return

@@ -59,6 +59,8 @@ When no script runs, the farmer isn't frozen: it keeps watch, fights monsters wh
 ## with until
 `with until(...)` bounds a stretch of work: once any of its conditions is true, the running action stops at its next safe point (after the target, cast, tile or person it's on, never halfway), and the script goes on after the block. A trace line says which condition ended it.
 
+`break` (or `continue`) in the block, outside any loop of its own, leaves the block at once and the script goes on after it; at the top of a script, outside any block or loop, `break` ends the script.
+
 ```python
 with until(time="5:00 pm", free=0):     # 5pm, or the backpack full
     while True:

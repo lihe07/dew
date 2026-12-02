@@ -25,7 +25,7 @@ from .game import ActionError, Game, Interrupted
 from .memory import Memory
 from .display import action_lines
 from .look import STATUS, Image, minutes, news, render, status, until_2am
-from .sandbox_child import EXCEPTIONS, UNTIL_FIELDS, ActionFailed, Closed, Cutscene, LowEnergy, LowHealth, NotEnough, Question, Surprise, TimeToGoHome, Unreachable, UntilReached, Unsure
+from .sandbox_child import EXCEPTIONS, compile_script, UNTIL_FIELDS, ActionFailed, Closed, Cutscene, LowEnergy, LowHealth, NotEnough, Question, Surprise, TimeToGoHome, Unreachable, UntilReached, Unsure
 
 SURE = 0.6  # the judge's least confidence for an answer to count
 MAX_MESSAGE = 1 << 20  # bytes in one message from a script
@@ -88,7 +88,7 @@ def vet(source: str) -> None:
     if len(source) > MAX_SOURCE:
         raise Rejected(f"the script is longer than {MAX_SOURCE} characters")
     try:
-        compile(source, "<script>", "exec")
+        compile_script(source)
     except SyntaxError as ex:
         raise Rejected(f"line {ex.lineno}: SyntaxError: {ex.msg}") from None
     except ValueError as ex:
