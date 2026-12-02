@@ -85,6 +85,7 @@ def test_place_names_ignore_case_and_a_wrong_one_says_the_nearest(ctx):
     assert str(call(ctx, "Places.get", "SeedShop")) == "SeedShop (Pierre's General Store)"
     assert call(ctx, "Places.get", "seedshop").f["name"] == "SeedShop" and call(ctx, "Places.get", "BEACH").f["name"] == "Beach"
     assert call(ctx, "Places.get", "pierre's general store").f["name"] == "SeedShop"  # a title only one place has
+    assert call(ctx, "Places.get", "PierresGeneralStore").f["name"] == "SeedShop"  # the title without spaces: v21's "CindersapForest"
     with pytest.raises(ActionError, match="no place is called 'home'"):
         call(ctx, "Places.get", "home")
     # safety lets cures run, home by any case

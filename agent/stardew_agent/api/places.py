@@ -127,7 +127,8 @@ async def place(ctx: Any, name: Any) -> Place:
         # the player's own home, as the game names it: a farmhand's is its cabin (FarmHouse<id>), which isn't always in the lists
         return Place({"name": home}, name=home, title="Cabin" if home != "FarmHouse" else "Farmhouse")
     known = await every(ctx)
-    titled = [p for p in known if (p.f["title"] or "").lower() == wanted.lower()]
+    squash = lambda text: re.sub(r"[^a-z0-9]", "", str(text or "").lower())  # "CindersapForest" is "Cindersap Forest" (v21 failed on it twice)
+    titled = [p for p in known if squash(p.f["title"]) == squash(wanted)]
     found = (next((p for p in known if p.f["name"] == wanted), None)
              or next((p for p in known if p.f["name"].lower() == wanted.lower()), None)
              or (titled[0] if len(titled) == 1 else None))
