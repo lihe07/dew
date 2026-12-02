@@ -4,6 +4,8 @@ How to finish every bundle in as few days as possible (the standard bundles, not
 ## The rule
 Season first: an item that only exists this season (a crop, a forage, a fish) waits a whole year if missed, so it beats anything that can be done any time (bars, minerals, money). Crops take days to grow, so plant on the first day you can, before anything else. Keep one of each bundle item: never ship or eat the last one.
 
+Keep the backpack from filling: 12 slots fill in a morning, and a full backpack stops gathering, foraging, fishing and gifts. Day 1-2: `recipes["Chest"].craft()` (50 Wood) and place it by the farmhouse; each morning `here.chests[0].put("all")` (tools stay) and take back what the day needs; ship what's only worth money. Buy the bigger backpack (2,000g, Pierre's) as soon as it won't stall seeds.
+
 ## Spring (opens Spring 5; the bundles from Spring 6)
 - **Spring Foraging** (Crafts Room): Wild Horseradish, Daffodil, Leek, Dandelion. Forage in the Forest, Mountain and town edges.
 - **Spring Crops** (Pantry): Parsnip (4 days), Potato (6), Green Bean (10, a trellis), Cauliflower (12). Buy and plant them on Spring 1-2 (Pierre's): Cauliflower and Green Bean planted after Spring 16 don't ripen in time.
