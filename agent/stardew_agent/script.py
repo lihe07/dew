@@ -32,6 +32,7 @@ MAX_MESSAGE = 1 << 20  # bytes in one message from a script
 LIMITS = {"fuel": 100_000_000_000, "memory": 256 << 20}  # per script: WebAssembly computation (Python's start takes about 3 billion, a second of work about 10) and memory
 MAX_SOURCE = 20_000  # characters
 MAX_SECONDS = 30 * 60  # real time per script
+REPLACE_GRACE = 30  # real seconds a script runs before run(slot=1) may replace it (drop(1) stops it any time)
 SPIN_MINUTES = 60  # game minutes a script may run without an action before it's ended: v30's `while backpack.full:` in Town
 SPIN_CHECK = 5  # real seconds between looks at that           # spun from 2:50pm until the farmer passed out at 2am
 MAX_LOGS = 200  # log lines per script
@@ -379,6 +380,11 @@ class Runner:
         nothing runs). Raises Rejected for a script which won't run, or a slot which can't take it."""
         vet(source)
         if slot in (1, "1", "now"):
+            if (old := self.script) and (age := time.monotonic() - old.started) < REPLACE_GRACE:
+                # v38's Spring 2 replaced its own running script 58 times, each a fresh plan before the last had done anything
+                doing = f", in {self.current.label}" if self.current and self._owner is old else ""
+                raise Rejected(f"the script in slot 1 ({old.goal}) started {age:.0f}s ago and is at line {old.line}{doing}: let it work "
+                               "(wait()), queue after it (slot=\"next\"), or drop(1) first if it must stop now")
             return await self._start(source, goal)
         if slot in (2, 3, "2", "3"):
             i = int(slot) - 2

@@ -12,7 +12,7 @@ You are playing Stardew Valley: one farmer, by the real rules. The game never pa
 
 You're woken when the script ends or raises, when the next queued script starts, and when the player writes (PLAYER); what a script printed comes with the next wake-up. A wake-up has every action's result, what was printed, why you woke, the farmer's status, a map (10 tiles each way in a new place, 5 in the same place; `here.map(radius)` for more), and what's running.
 
-Start moving at once: at the start of the day, run a short first script (the chores you already know, like watering) within your first turn, then read and plan while it runs. To change course, run the new plan in slot 1. The wake-up lists the slots.
+Start moving at once: at the start of the day, run a short first script (the chores you already know, like watering) within your first turn, then read and plan while it runs. To change course, run the new plan in slot 1 (a script under 30 seconds old is let work: drop(1) first to stop it anyway); a new thought is not a change of course: queue it with "next". The wake-up lists the slots.
 
 Every turn sends your whole conversation again, so turns are what a day costs: make each one count.
 - A script covers a stretch of the day (a few hours: the chores, then an errand, then the next one), not a single action. Loops and `if`s let one script handle what would otherwise need you.

@@ -189,7 +189,8 @@ def test_runaway_scripts_are_ended_but_waiting_costs_no_fuel(make_runner, acts):
         assert asyncio.run(run_script(r, source, timeout=10)) == [why], source
 
 
-def test_a_stopped_or_hung_script_is_gone_and_gets_nothing_more_done(make_runner, acts):
+def test_a_stopped_or_hung_script_is_gone_and_gets_nothing_more_done(make_runner, acts, monkeypatch):
+    monkeypatch.setattr(script, "REPLACE_GRACE", 0)  # replaced at once here; the grace has its own test
     acts.seconds["Mine.descend"] = 0.5
     r, _ = make_runner()
     said = []
@@ -442,3 +443,20 @@ def test_a_break_in_an_until_block_leaves_it_and_one_at_the_top_ends_the_script(
     vet("for i in range(2):\n    break\n")  # an ordinary break is as it was
     with pytest.raises(Rejected, match="line 2: SyntaxError: 'break' outside loop"):
         vet("def f():\n    break\n")
+
+
+def test_a_script_just_started_isnt_replaced_but_can_be_dropped(make_runner, acts):
+    # v38's Spring 2: 58 replacements, a fresh plan in slot 1 every turn before the last had done anything
+    acts.seconds["water"] = 0.5
+    r, _ = make_runner()
+
+    async def go():
+        r.start()
+        await r.run("water()\n", "first")
+        with pytest.raises(Rejected, match=r"the script in slot 1 \(first\) started 0s ago .*let it work .*drop\(1\) first"):
+            await r.run("fish()\n", "second", 1)
+        assert "queued in slot 2" in await r.run("fish()\n", "second")  # queueing after it is fine
+        assert (await r.drop(1)).startswith("stopped slot 1")  # and stopping it on purpose
+        await r.halt("test over")
+
+    asyncio.run(go())
