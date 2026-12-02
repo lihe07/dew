@@ -88,9 +88,18 @@ async def plant(g: Game, item: str, within: set[Tile]) -> dict:
     await g.ready()
     empty = set(await tiles(g, "terrain", "kind == 'dirt' and crop == null")) - set(await tiles(g, "object_rows", "x >= 0"))
     todo = sorted(t for t in within if t in empty)
+    tilled = None
+    if len(todo) < len(within):  # untilled ground among them: hoe it first (32 plant() calls failed on "till them first")
+        tilled = await till(g, set(within) - set(todo))
+        empty = set(await tiles(g, "terrain", "kind == 'dirt' and crop == null")) - set(await tiles(g, "object_rows", "x >= 0"))
+        todo = sorted(t for t in within if t in empty)
     if not todo:
-        raise ActionError(f"no tilled, empty soil among those {len(within)} tiles: till them first, or pick other tiles")
-    return {**await g.place(item, todo), "skipped": len(within) - len(todo)}
+        raise ActionError(f"nothing to plant on among those {len(within)} tiles: they can't be dug, or they're planted or covered"
+                          + (f" ({tilled.get('why_left') or tilled.get('note')})" if tilled and (tilled.get("why_left") or tilled.get("note")) else ""))
+    out = {**await g.place(item, todo), "skipped": len(within) - len(todo)}
+    if tilled and tilled.get("tilled"):
+        out["tilled_first"] = tilled["tilled"]
+    return out
 
 
 async def refill(g: Game) -> None:

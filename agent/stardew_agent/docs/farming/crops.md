@@ -24,7 +24,8 @@ Sows seeds (or spreads fertilizer) on the tilled, empty soil among the tiles of 
 Returns `{"placed": n, "skipped": k}` (`skipped`: tiles that weren't tilled and empty), plus `"left": [[x, y], ...]` (at most 20) and `"why_left"` for tiles that didn't get one: out of reach, refused by the game, or the seeds ran out. When the seeds run out partway it adds `"stopped": "ran out of Parsnip Seeds"`.
 
 Raises:
-- `NotEnough` when none of the tiles is tilled and empty: `no tilled, empty soil among those 20 tiles: till them first, or pick other tiles`.
+Untilled ground among the tiles is hoed first (the result says `tilled_first`), so `plant("Parsnip Seeds", plot)` on cleared ground needs no `till`.
+- `ActionFailed` when nothing among the tiles can be planted: `nothing to plant on among those 20 tiles: they can't be dug, or they're planted or covered`.
 - `NotEnough` when you have none of the item: `you don't have 'Parsnip Seeds'`.
 
 Gotchas:

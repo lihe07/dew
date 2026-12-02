@@ -20,8 +20,8 @@ class Trade:
 
     async def ship(self, query: str, count: int | None = None) -> dict:
         item = await self.find_item(query)
-        if not item["shippable"]:
-            raise ActionError(f"{item['name']} can't be shipped")
+        if not item["shippable"]:  # a tool, say: noted, not failed (16 ship-everything loops ended on the Axe)
+            return {"shipped": None, "count": 0, "note": f"{item['name']} can't be shipped, so it stays in the backpack"}
         bins = await self.read({"from": "locations['Farm'].building_rows", "where": "name == 'Shipping Bin' and days_left == 0"})
         if not bins:
             raise ActionError("there's no shipping bin")
