@@ -157,7 +157,7 @@ GROUPS = {"rocks": ("stone", "ore", "gems"),
 KINDS = [*TOOLS, *GROUPS]
 ALIASES = {"rock": "rocks", "stones": "stone", "artifact_spot": "dig_spots", "artifact_spots": "dig_spots", "dig_spot": "dig_spots", "artifacts": "dig_spots",
            # names scripts in v22-v29 tried (find and gather took none of them)
-           "tilled": "tilled_empty", "dry_crops": "crops_thirsty", "thirsty": "crops_thirsty", "unwatered": "crops_thirsty",
+           "tilled": "tilled_empty", "tillage": "tilled_empty", "dry_crops": "crops_thirsty", "thirsty": "crops_thirsty", "unwatered": "crops_thirsty",
            "crops_ready": "crops", "ready_crops": "crops", "ripe": "crops", "ripe_crops": "crops", "drops": "items", "dropped": "items",
            "copper_ore": "ore", "iron_ore": "ore", "gold_ore": "ore", "npc": "people", "npcs": "people", "villagers": "people", "chest": "chests"}
 

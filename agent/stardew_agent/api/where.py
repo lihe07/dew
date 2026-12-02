@@ -15,7 +15,7 @@ class Tile(Api):
 
 
 class Area(Api):
-    """Area(x1, y1, x2, y2, place=None): every tile between two corners, both included. `tile in area`, and iterating gives its Tiles."""
+    """Area(x1, y1, x2, y2, place=None): every tile between two corners, both included. `tile in area`; iterating, len() and indexing (area[:15]) give its Tiles, row by row."""
 
     value = True
     fields = {"x1": "", "y1": "", "x2": "", "y2": "", "place": "", "tiles": "a list of Tiles", "center": "a Tile", "tile": "its center"}

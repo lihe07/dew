@@ -326,6 +326,9 @@ def namespace(channel: Channel, api: dict) -> dict[str, Any]:
         def __len__(self) -> int:
             return (abs(self.x2 - self.x1) + 1) * (abs(self.y2 - self.y1) + 1)
 
+        def __getitem__(self, i: Any) -> Any:  # its tiles, row by row: plot[:15] (v31, three scripts)
+            return self.tiles[i]
+
         def __repr__(self) -> str:
             return f"Area({self.x1}, {self.y1}, {self.x2}, {self.y2}" + (f", {self.place!r})" if self.place else ")")
 

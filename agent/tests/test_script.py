@@ -422,3 +422,12 @@ def test_a_script_looping_without_an_action_for_an_hour_of_game_time_is_ended(ma
 
     why = asyncio.run(go())
     assert "game minutes without an action, at line" in str(why) and "a loop that never ends" in str(why)
+
+
+def test_an_area_in_a_script_is_its_tiles_row_by_row(make_runner, acts):
+    # v31: plant("Parsnip Seeds", plot[:15]) failed three scripts on "'Area' object is not subscriptable"
+    r, ctx = make_runner()
+    why = asyncio.run(run_script(r, "a = Area(1, 1, 3, 2)\nassert len(a) == 6 and a[0] == Tile(1, 1) and a[-1] == Tile(3, 2)\n"
+                                    "assert a[:4] == [Tile(1, 1), Tile(2, 1), Tile(3, 1), Tile(1, 2)]\nplant('Parsnip Seeds', a[:2])\n"))
+    assert "error" not in str(why).lower(), why
+    assert acts.log[-1][1]["where"] == ["(1,1)", "(2,1)"]
