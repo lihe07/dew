@@ -26,7 +26,7 @@ class Screen(Api):
 
     @fact
     async def look(self, ctx: Any) -> Any:
-        """The open menu: its text, choices, and components."""
+        """The open menu as a dict: its type (None when no menu is open), text, choices, and components."""
         return await describe_menu(ctx.game)
 
     @action

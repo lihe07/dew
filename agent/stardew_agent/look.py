@@ -110,8 +110,8 @@ async def describe_menu(g: Game) -> Any:
     """The open menu, with how to work it from a script."""
     m = await g.read({"type": "menu.type", "speaker": "menu.speaker", "text": "menu.text", "choices": "menu.choices", "tabs": {"from": "menu.tabs", "select": ["name"]}, "held": "menu.held"})
     kind = m["type"]
-    if not kind:
-        return "no menu is open"
+    if not kind:  # a dict like the rest: v37's scripts did screen.look().get("type") and failed when no menu was open
+        return {"type": None, "text": "no menu is open"}
     out: dict[str, Any] = {"type": kind}
     if kind == "DialogueBox":
         return {**out, "speaker": m["speaker"], "text": m["text"], "choices": [f"{i}: {c}" for i, c in enumerate(m["choices"] or [])], "how": "answer(N)" if m["choices"] else "screen.close()"}
