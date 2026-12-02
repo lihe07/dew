@@ -53,10 +53,11 @@ def test_a_wait_with_nothing_running_is_woken_by_the_clock(make_agent, monkeypat
     from stardew_agent import agent
 
     monkeypatch.setattr(agent, "IDLE_WAKE", 0.2)
-    b, ctx, sent = make_agent([reply(call("wait", id="w"))])
+    b, ctx, sent = make_agent([reply(call("wait", id="w")), reply(call("wait", id="w2"))])
     asyncio.run(play(b))
-    assert "woken in about an hour of game time" in str(sent[1].messages)  # accepted, not refused
-    assert "an hour went by with nothing running" in last_text(sent[1])
+    said = str([s.messages for s in sent])
+    assert "not waiting: nothing is running" in said and "woken in about an hour of game time" in said  # refused once, then taken
+    assert "an hour went by with nothing running" in last_text(sent[-1])  # the timer woke it
 
 
 def test_a_wait_with_nothing_running_late_at_night_is_refused(make_agent, monkeypatch):

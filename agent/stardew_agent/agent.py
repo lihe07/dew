@@ -311,6 +311,13 @@ class Agent:
                     # an idle hour this late ends in passing out (2am) far from bed: v14 waited from 11:20pm, meaning to sleep
                     return Outcome(f"not waiting: it's {clock // 100 % 12 or 12}:{clock % 100:02d}{'am' if clock >= 2400 else 'pm'}, nothing is running, and at 2am "
                                    "the farmer passes out wherever he is. Run a script now: more work, or sleep() (it walks home first)", ok=False)
+                if not getattr(self, "_refused_idle_wait", False):
+                    # an idle wait is an hour of the farmer standing still: v22's first day had 7 of them
+                    self._refused_idle_wait = True
+                    return Outcome("not waiting: nothing is running, so the farmer would stand still for an hour. Run a script: what the plan "
+                                   "says next, or as it is `with until(minutes=60): gather([\"weeds\", \"twigs\", \"stone\"])`; to wait for a "
+                                   "time (a shop opening), put wait(\"9:00 am\") in the script. If you really mean to idle, wait() again.", ok=False)
+                self._refused_idle_wait = False
                 self._alarm = asyncio.get_running_loop().call_later(IDLE_WAKE, self.runner.wake, "an hour went by with nothing running")
                 return Outcome("nothing is running: you'll be woken in about an hour of game time (run a script to act sooner)")
             running = self.runner.script
