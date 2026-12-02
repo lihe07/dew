@@ -402,3 +402,23 @@ def test_with_keep_queue_the_next_script_starts_after_a_failure(make_runner, act
     why = asyncio.run(go())
     assert [n for n, _ in acts.log] == ["fish", "water"]
     assert any("the next queued script started anyway: water" in w for w in why)
+
+
+@needs_wasm
+def test_a_script_looping_without_an_action_for_an_hour_of_game_time_is_ended(make_runner, monkeypatch):
+    # v30: `while backpack.full:` in Town, where nothing could be shipped, spun from 2:50pm until the farmer passed out at 2am
+    monkeypatch.setattr(script, "SPIN_CHECK", 0.05)
+    r, ctx = make_runner({"time.clock": 1450})
+
+    async def go():
+        async def clock_runs():
+            for _ in range(200):
+                await asyncio.sleep(0.02)
+                ctx.game.values["time.clock"] += 10 if ctx.game.values["time.clock"] % 100 < 50 else 50
+        ticking = asyncio.create_task(clock_runs())
+        why = await run_script(r, "n = 0\nwhile True:\n    n += 1\n", timeout=8)
+        ticking.cancel()
+        return why
+
+    why = asyncio.run(go())
+    assert "game minutes without an action, at line" in str(why) and "a loop that never ends" in str(why)

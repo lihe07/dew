@@ -278,7 +278,8 @@ class Director:
                 await self.after_result()
 
     async def watch(self, today: int) -> None:
-        """While the day is played, notice it ending without sleep (passing out)."""
+        """While the day is played, notice it ending without sleep (passing out): the same sign on two reads in a row."""
+        seen = None
         while not self.ctx.finished:
             await asyncio.sleep(2)
             job = self.agent.runner.current
@@ -288,10 +289,17 @@ class Director:
                 t = await self.game.read({"total": "time.total", "night": "state.night", "out": "state.passed_out"})
             except BridgeError:
                 continue
-            if not self.ctx.finished and (t["total"] != today or t["night"] or t["out"]):
-                self.ended = True
-                self.agent.interrupt("the day ended")
-                return
+            signs = [k for k, on in (("the day changed", t["total"] != today), ("night", t["night"]), ("passed out", t["out"])) if on]
+            if self.ctx.finished or not signs:
+                seen = None
+                continue
+            if seen != signs:  # a sign seen once could be a misreading mid-transition
+                seen = signs
+                continue
+            self.ended = True
+            self.show("info", f"the day ended without sleep ({', '.join(signs)})")
+            self.agent.interrupt("the day ended")
+            return
 
     async def _settle_morning(self) -> None:
         for _ in range(5):

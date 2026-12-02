@@ -32,6 +32,8 @@ MAX_MESSAGE = 1 << 20  # bytes in one message from a script
 LIMITS = {"fuel": 100_000_000_000, "memory": 256 << 20}  # per script: WebAssembly computation (Python's start takes about 3 billion, a second of work about 10) and memory
 MAX_SOURCE = 20_000  # characters
 MAX_SECONDS = 30 * 60  # real time per script
+SPIN_MINUTES = 60  # game minutes a script may run without an action before it's ended: v30's `while backpack.full:` in Town
+SPIN_CHECK = 5  # real seconds between looks at that           # spun from 2:50pm until the farmer passed out at 2am
 MAX_LOGS = 200  # log lines per script
 QUEUE = 3  # script slots: the running one, and two waiting their turn
 MAX_TEXT = 500  # characters kept of anything else the script's process says
@@ -302,6 +304,8 @@ class Script:
     output: list[str] = field(default_factory=list)
     untils: list[dict] = field(default_factory=list)  # its open `with until(...)` blocks, outermost first: block, conditions, start
     fruitless: dict[str, int] = field(default_factory=dict)  # actions that changed nothing, by what they said: a loop repeats them
+    acted: tuple[float, int | None] = (0, None)  # when its last action ended (or it started): real time, game minutes
+    spin_checked: float = 0  # when the runner last looked at whether it's looping without acting
 
     def stop(self, why: str) -> Stopped:
         """Mark it stopped on purpose; returns the Stopped to raise."""
@@ -492,14 +496,20 @@ class Runner:
         def time_left() -> float:
             return max(0.05, script.started + self.max_seconds - time.monotonic())
 
+        script.acted = script.acted if script.acted[1] is not None else (time.monotonic(), await self._clock())
         try:
             while True:
                 try:
-                    raw = await asyncio.wait_for(proc.stdout.readline(), time_left())
+                    raw = await asyncio.wait_for(proc.stdout.readline(), min(time_left(), SPIN_CHECK))
                 except asyncio.TimeoutError:
-                    raise Kill(f"it ran over {self.max_seconds / 60:.0f} minutes") from None
+                    if time.monotonic() >= script.started + self.max_seconds:
+                        raise Kill(f"it ran over {self.max_seconds / 60:.0f} minutes") from None
+                    await self._spinning(script)  # silent: busy in pure Python, or waiting on an action
+                    continue
                 except ValueError:
                     raise Kill(f"it sent a message over {MAX_MESSAGE} bytes") from None
+                if time.monotonic() - script.spin_checked > SPIN_CHECK:
+                    await self._spinning(script)
                 if not raw:
                     await proc.wait()
                     raise Kill(death(proc.returncode, await proc.stderr.read(MAX_MESSAGE)))
@@ -800,8 +810,10 @@ class Runner:
                 self._job.cancel()  # and let it wind down, so it never runs beside the next action
                 await asyncio.wait({self._job}, timeout=5)
                 self.current = self._owner = self.ctx.game.until_hook = None
+                script.acted = (time.monotonic(), await self._clock())
                 raise
             self.current = self._owner = self.ctx.game.until_hook = None
+            script.acted = (time.monotonic(), await self._clock())
             if self._job.cancelled():
                 await self.ctx.game.release()
                 raised = self._cancel or Stopped("stopped")
@@ -870,6 +882,16 @@ class Runner:
         parts.append(await status(g))
         shown = {"value": value, "journal": entries, "error": text.removeprefix("ERROR: ") if raised else None, "status": await g.read(STATUS)}
         return Outcome("\n".join(parts), ok=raised is None or isinstance(raised, UntilReached), shown=shown), value, raised
+
+    async def _spinning(self, script: Script) -> None:
+        """Kill a script that has run an hour of game time without an action: a loop which never ends, while the day goes."""
+        script.spin_checked = time.monotonic()
+        if self.current is not None or script.acted[1] is None:  # an action is running: its time is the action's
+            return
+        now = await self._clock()
+        if now is not None and now - script.acted[1] >= SPIN_MINUTES:
+            raise Kill(f"it ran {now - script.acted[1]} game minutes without an action, at line {script.line}: a loop that never ends "
+                       "(a `while` whose condition nothing in it changes?) while the day went by")
 
     def _overtime(self, script: Script) -> bool:
         """Past the script's real-time limit, even in the middle of an action: it's ended, and says so. Raises Stopped before an action."""
