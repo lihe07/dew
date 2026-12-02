@@ -32,6 +32,7 @@ MAX_MESSAGE = 1 << 20  # bytes in one message from a script
 LIMITS = {"fuel": 100_000_000_000, "memory": 256 << 20}  # per script: WebAssembly computation (Python's start takes about 3 billion, a second of work about 10) and memory
 MAX_SOURCE = 20_000  # characters
 MAX_SECONDS = 30 * 60  # real time per script
+LAST_CALL = 30  # game minutes of margin: once the walk home plus this no longer fits before 2am, only going home runs
 REPLACE_GRACE = 30  # real seconds a script runs before run(slot=1) may replace it (drop(1) stops it any time)
 SPIN_MINUTES = 60  # game minutes a script may run without an action before it's ended: v30's `while backpack.full:` in Town
 SPIN_CHECK = 5  # real seconds between looks at that           # spun from 2:50pm until the farmer passed out at 2am
@@ -938,8 +939,14 @@ class Runner:
                                         "foraging, petting, fishing in reach, cc.give()). Don't sleep(): it ends the day, it isn't a nap")
         left = until_2am(s["clock"])
         # aim to be home by midnight: going to bed later costs energy the next morning
-        if s["clock"] >= 1800 and (walk := await self._walk_home(s)) is not None and left - 120 <= walk + HOME_SLACK:
+        walk = await self._walk_home(s) if s["clock"] >= 1800 else None
+        if walk is not None and left - 120 <= walk + HOME_SLACK:
             found["home"] = TimeToGoHome(walk, left)
+        if walk is not None and left <= walk + HOME_SLACK + LAST_CALL:
+            # the last moment to walk home before 2am: nothing else runs. v43 was warned at 10pm, walked to the Mountain at midnight
+            # to forage, and passed out there
+            self._note(f"SAFETY: the walk home ({walk} minutes) barely fits before 2am ({left} left): only going home, eating or sleep() run now", "safety")
+            return TimeToGoHome(walk, left)
         new = [ex for key, ex in found.items() if key not in self._warned]
         self._warned = set(found)  # a warning which cleared may be given again
         if new:
