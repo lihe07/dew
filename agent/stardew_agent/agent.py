@@ -7,7 +7,7 @@ import copy
 import json
 import time
 from collections.abc import AsyncIterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import anthropic
@@ -59,12 +59,21 @@ NO_IMAGES = "(no image: this model can't take images, so screenshots are off; he
 
 
 def marked(messages: list[dict]) -> list[dict]:
-    """The conversation with a cache marker on its newest block. Some providers cache only up to markers (without one, every turn pays
-    for the whole conversation again); the others cache prefixes anyway. The stored messages stay unmarked."""
+    """The conversation with cache markers on its newest block and on the newest block of the request before it (the user message
+    just before the latest reply). Since 2 Dec 2026 the gateway's cache for qwen matches only at a marker where an earlier request
+    had one: with the newest block alone marked, a growing conversation never matched (live: 0 cached of 13k, turn after turn;
+    with both, 12.8k of 13.7k). The stored messages stay unmarked."""
     if not messages or not isinstance(messages[-1]["content"], list) or not messages[-1]["content"]:
         return messages
-    *before, last = messages
-    return [*before, {**last, "content": [*last["content"][:-1], {**last["content"][-1], "cache_control": {"type": "ephemeral"}}]}]
+    at = [len(messages) - 1]
+    last_reply = next((i for i in range(len(messages) - 1, -1, -1) if messages[i]["role"] == "assistant"), None)
+    if last_reply and messages[last_reply - 1]["role"] == "user" and isinstance(messages[last_reply - 1]["content"], list) and messages[last_reply - 1]["content"]:
+        at.insert(0, last_reply - 1)
+    out = list(messages)
+    for i in at:
+        content = out[i]["content"]
+        out[i] = {**out[i], "content": [*content[:-1], {**content[-1], "cache_control": {"type": "ephemeral"}}]}
+    return out
 
 
 class ModelFailed(Exception):
@@ -111,14 +120,16 @@ class Usage:
     seconds: float = 0
     trims: int = 0  # cuts of stale context, each a cache miss
     refreshes: int = 0  # requests that only kept the cache warm while a script ran
+    misses: list = field(default_factory=list)  # requests with much read fresh: "#turn Nk after Ss"
 
     def __str__(self) -> str:
         hit = self.cached / max(1, self.input + self.cached)
-        return f"{self.turns} turns, {self.input + self.cached:,} tokens in ({hit:.0%} cached), {self.output:,} out, {self.web} web lookups, {self.seconds:.0f}s thinking, {self.trims} trims, {self.refreshes} cache refreshes"
+        return f"{self.turns} turns, {self.input + self.cached:,} tokens in ({hit:.0%} cached), {self.output:,} out, {self.web} web lookups, {self.seconds:.0f}s thinking, {self.trims} trims, {self.refreshes} cache refreshes" + (f"; misses: {', '.join(self.misses)}" if self.misses else "")
 
 
 TRIM_AT = 20_000  # characters of stale context (about 5k tokens), at the least, worth one cache miss to cut
 TRIM_SHARE = 0.5  # ...and at least this share of the whole context
+MISS_TOKENS = 4000  # fresh tokens in one request that count as a cache miss in the day's usage line
 KEEP_WARM = 240  # seconds between cache refreshes while waiting on a script (the gateway's cache lasts about 5 minutes)
 KEEP_WARM_MAX = 4  # refreshes in one wait: each costs about a tenth of a miss
 DOCS_KEPT = 4  # turns a doc result stays whole
@@ -468,6 +479,11 @@ class Agent:
 
     def _count(self, response: Any, seconds: float) -> None:
         self.usage.turns += 1
+        fresh, now = response.usage.input_tokens or 0, time.monotonic()
+        if fresh > MISS_TOKENS:  # where the cache missed, and how long after the last request (its entries last about 5 minutes)
+            gap = now - seconds - getattr(self, "_answered_at", now - seconds)
+            self.usage.misses.append(f"#{self.usage.turns} {fresh // 1000}k after {gap:.0f}s")
+        self._answered_at = now
         self.usage.input += response.usage.input_tokens or 0
         self.usage.cached += getattr(response.usage, "cache_read_input_tokens", 0) or 0
         self.usage.output += response.usage.output_tokens or 0
@@ -526,6 +542,7 @@ class Agent:
             self.usage.input += r.usage.input_tokens or 0
             self.usage.cached += getattr(r.usage, "cache_read_input_tokens", 0) or 0
             self.usage.refreshes += 1
+            self._answered_at = time.monotonic()  # the cache's five minutes start again
 
     def _trim(self) -> None:
         """Cut what has gone stale, all at once when there's enough of it: every observation but the latest down to its status

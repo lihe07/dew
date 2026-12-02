@@ -146,7 +146,10 @@ def test_requests_mark_the_newest_block_for_caching_and_leave_the_conversation_a
               {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t", "content": "c"}, {"type": "text", "text": "d"}]}]
     sent = marked(stored)
     assert sent[-1]["content"][-1] == {"type": "text", "text": "d", "cache_control": {"type": "ephemeral"}}
-    assert sent[:2] == stored[:2] and "cache_control" not in json.dumps(stored)  # one marker, on the request only
+    # and where the request before this one ended (the user message before the latest reply): qwen's cache matches only there
+    assert sent[0]["content"][-1] == {"type": "text", "text": "a", "cache_control": {"type": "ephemeral"}}
+    assert sent[1] == stored[1] and "cache_control" not in json.dumps(stored)  # markers on the request only
+    assert json.dumps(marked(stored[:1])).count("cache_control") == 1  # the first request: one marker
     assert marked([]) == []
 
 
