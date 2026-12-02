@@ -67,7 +67,18 @@ class Items:
         for item in await self.inventory():
             if item["tool"] and (item["kind"] == kind or (kind is None and name.lower() in item["name"].lower())):
                 return await self.hold(item["slot"])
-        raise ActionError(f"you don't have a {name}")
+        # put away? v42 stashed its Bamboo Pole in a chest, then took the error to mean it had no rod at all
+        try:
+            chests = await self.read({"from": "locations['Farm'].object_rows", "where": "kind == 'chest'", "select": ["x", "y", "Items"]}) or []
+        except ActionError:
+            chests = []
+        stored = next(((c, i) for c in chests for i in c.get("Items") or [] if i and i.get("tool") and (i.get("kind") == kind or (kind is None and name.lower() in i["name"].lower()))), None)
+        what = " (the Bamboo Pole is one)" if kind == TOOL_KINDS.get("fishingrod") else ""
+        if stored:
+            chest, item = stored
+            raise ActionError(f"you don't have a {name} in the backpack{what}: your {item['name']} is in the chest on the Farm at {chest['x']},{chest['y']} "
+                              f"(here.chests there, .take(\"{item['name']}\"))")
+        raise ActionError(f"you don't have a {name}{what}")
 
     async def empty_hands(self) -> None:
         """Hold something which can't be gifted, placed, eaten, or inserted by accident."""
