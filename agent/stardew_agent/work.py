@@ -586,7 +586,7 @@ async def spare_food(g: Game) -> list[dict]:
     return sorted(food, key=lambda i: (i.get("price") or 0) / max(1, i["energy"]))
 
 
-DIG_ROUNDS = 20  # rounds of the nearest few rocks (or a fight) before giving up on a floor's ladder
+DIG_ROCKS = 60  # rocks broken (or fights) before giving up on a floor's ladder
 DIG_EACH = 3  # rocks broken a round, between looks for the ladder
 
 
@@ -595,8 +595,9 @@ async def dig_for_ladder(g: Game) -> list[dict]:
     floor has monsters but no rocks (an infested floor's ladder comes when they're dead). Returns the ladders (or shafts) found.
     Agents used to break every rock on the floor (gather("rocks")) whether or not a ladder had shown."""
     skipped: set[Tile] = set()
-    broken = 0
-    for _ in range(DIG_ROUNDS):
+    broken = tries = 0
+    while broken < DIG_ROCKS and tries < DIG_ROCKS:  # by rocks, not rounds: with a full backpack each gather stops after one rock
+        tries += 1
         found = await g.read("location.ladders")
         if ways := [l for l in found if l["kind"] == "down"] or [l for l in found if l["kind"] == "shaft"]:
             return ways
@@ -612,7 +613,9 @@ async def dig_for_ladder(g: Game) -> list[dict]:
             await fight(g)
         else:
             break
-    raise ActionError(f"no ladder or shaft on this floor after breaking {broken} rocks" + ("; some rocks are out of reach" if skipped else ""))
+    full = not await g.read("player.free_slots")
+    raise ActionError(f"no ladder or shaft on this floor after breaking {broken} rocks" + ("; some rocks are out of reach" if skipped else "")
+                      + ("; the backpack is full, so what they dropped is still on the floor" if full else ""))
 
 
 async def descend(g: Game, to: int | None = None) -> dict:
