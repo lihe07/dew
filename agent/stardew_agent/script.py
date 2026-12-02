@@ -322,6 +322,10 @@ class Idle:
 CAUSES = ("morning", "after_end", "after_failure", "after_stop")  # before the day's first script; a script ended with nothing queued, raised, or was stopped
 
 
+REPLACED = "you replaced this script: your run() in slot 1 stopped it"
+DROPPED = "you dropped it"
+
+
 class Runner:
     """Plays scripts in sandboxed processes, one action at a time, keeps the farmer safe and busy, and wakes the agent when a script ends."""
 
@@ -394,7 +398,7 @@ class Runner:
         if slot == 1:
             if not self.script:
                 return "slot 1 is empty: nothing is running"
-            await self._stop_script(self.script, "you dropped it")
+            await self._stop_script(self.script, DROPPED)
             return "stopped slot 1; " + (await self._start_next() if self.waiting else "nothing waits")
         if slot not in (2, 3) or slot - 2 >= len(self.waiting):
             return f"slot {slot} is empty"
@@ -413,8 +417,10 @@ class Runner:
         how = command(self.limits)  # refuse before stopping anything when scripts can't run here
         replaced = ""
         if old := self.script:
-            replaced = f"stopped the previous script at line {old.line}; "
-            await self._stop_script(old, "a new script replaced it")
+            doing = f", in {self.current.label}" if self.current and self._owner is old else ""
+            replaced = (f"stopped the script that was running ({old.goal}, at line {old.line}{doing}): slot 1 replaces; "
+                        "slot='next' queues after it instead; ")
+            await self._stop_script(old, REPLACED)
         if self.ctx.game is not None:  # each script starts with the default guard: near, when armed
             self.ctx.game.guard = combat.Guard(tactics=combat.Tactics(self.ctx.decide) if self.ctx.decide else None)
         self.script = await self._spawn(how, source, goal)
@@ -799,7 +805,10 @@ class Runner:
             if self._job.cancelled():
                 await self.ctx.game.release()
                 raised = self._cancel or Stopped("stopped")
-                self._record(job, Outcome(f"stopped partway: {type(raised).__name__}: {raised}", ok=False))
+                if str(raised) in (REPLACED, DROPPED):  # the agent's own doing, not a failure: v29 read "stopped partway" as one and
+                    self._record(job, Outcome(f"stopped: {raised}", ok=True))  # replaced its walk to Town 14 times
+                else:
+                    self._record(job, Outcome(f"stopped partway: {type(raised).__name__}: {raised}", ok=False))
                 raise raised
             if isinstance(ex := self._job.exception(), HumanControl):
                 self.wake("the player took control")  # the agent pauses until it's given back

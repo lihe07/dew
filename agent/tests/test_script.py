@@ -202,7 +202,7 @@ def test_a_stopped_or_hung_script_is_gone_and_gets_nothing_more_done(make_runner
         assert old.proc.returncode is not None  # its process is gone
 
     why = asyncio.run(run_script(r, "try:\n    mine.descend()\n    mine.descend()\nexcept Exception:\n    print('caught it')\nfight()", during=replace))
-    assert said[0].startswith("stopped the previous script")
+    assert said[0].startswith("stopped the script that was running (test, at line 2, in #1 Mine.descend): slot 1 replaces")
     assert names(acts) == ["Mine.descend", "fish"] and "printed: caught it" not in r.trace
     assert any("the script stopped at line" in t for t in r.trace) and why == ["the script ended"]
 
