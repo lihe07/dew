@@ -96,6 +96,35 @@ def vet(source: str) -> None:
         shown = ", ".join(f"{n!r} (line {line})" for n, line in missing[:4])
         raise Rejected(f"{shown}: not defined in the script, and not in the SDK; the SDK's names are listed in your instructions "
                        "(help(name) in a script shows one)")
+    if wrong := unknown_attributes(source):
+        # farmer.name, quests.get: the commonest failures after names; refused at once with what there is
+        var, attr, line = wrong[0]
+        cls = API["classes"][API["globals"][var]]
+        has = sorted({*cls.get("fields", []), *cls.get("live_fields", []), *cls.get("methods", []), *(["get"] if cls.get("get") else [])})
+        hint = ATTRIBUTE_HINTS.get(f"{var}.{attr}")
+        raise Rejected(f"line {line}: {var} has no {attr!r}" + (f"; use {hint}" if hint else "") + f" ({var} has {', '.join(has) or 'nothing but iteration'})")
+
+
+# the commonest wrong attributes in v22-v26's scripts, and what was meant
+ATTRIBUTE_HINTS = {"farmer.time": "day.time", "farmer.minutes_left": "day.minutes_left", "farmer.free_slots": "backpack.free",
+                   "farmer.x": "farmer.tile.x", "farmer.y": "farmer.tile.y", "farmer.money_now": "farmer.money", "mine.ladders_down": "mine.ladders",
+                   "mine.ladders_up": "mine.exit", "backpack.keys": "[item.name for item in backpack]", "quests.get": "iterating quests",
+                   "screen.menu": "screen.look()", "here.interact": "screen.interact((x, y))", "farmer.name": "nothing: the SDK doesn't give it"}
+
+
+def unknown_attributes(source: str) -> list[tuple[str, str, int]]:
+    """Attributes read off the SDK's globals (farmer.name) that they don't have, unless the script reassigns that global."""
+    import ast
+    tree = ast.parse(source)
+    reassigned = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+    out = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in API["globals"] and node.value.id not in reassigned:
+            cls = API["classes"].get(API["globals"][node.value.id]) or {}
+            has = {*cls.get("fields", []), *cls.get("live_fields", []), *cls.get("methods", []), *(["get"] if cls.get("get") else [])}
+            if has and node.attr not in has and not node.attr.startswith("_"):
+                out.append((node.value.id, node.attr, node.lineno))
+    return sorted(out, key=lambda t: t[2])
 
 
 def undefined(source: str) -> list[tuple[str, int]]:

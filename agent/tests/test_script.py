@@ -370,3 +370,13 @@ def test_a_script_reading_names_nothing_defines_is_turned_away_before_it_runs():
     assert undefined("try:\n    go(1)\nexcept ActionFailed as e:\n    print(e)\nimport math\nprint(math.pi)") == []
     with pytest.raises(Rejected, match="'interact' \\(line 1\\): not defined"):
         vet("interact((3, 7))")
+
+
+def test_an_sdk_global_read_for_an_attribute_it_lacks_is_turned_away_with_what_was_meant():
+    """33 of 796 scripts in v22-v26 read attributes the SDK's globals don't have (farmer.name 16 times, farmer.time 11)."""
+    from stardew_agent.script import Rejected, unknown_attributes, vet
+
+    assert unknown_attributes("print(farmer.time, farmer.money, backpack.free, backpack.get('x'), cc.give())") == [("farmer", "time", 1)]
+    assert unknown_attributes("farmer = 5\nprint(farmer.time)") == []  # reassigned: not the SDK's
+    with pytest.raises(Rejected, match="line 1: farmer has no 'time'; use day.time"):
+        vet("print(farmer.time)")
