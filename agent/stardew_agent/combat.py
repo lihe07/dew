@@ -377,9 +377,15 @@ def situation(s: dict, extra: dict) -> dict:
     }
 
 
+IDLE_KINDS = {"forage", "weeds", "twigs", "stone"}  # what the farmer takes or clears nearby while the agent thinks...
+IDLE_REACH = 3  # ...within this many tiles...
+IDLE_ENERGY = 60  # ...while energy is above this
+
+
 async def keep_busy(g: Game, stop: asyncio.Event) -> dict:
     """Work while the agent thinks, until stop is set: the world keeps running, so the guard keeps watch, and in the mines breaks nearby rocks."""
     done = {"killed": 0, "rocks": 0, "ticks": 0}
+    anchor = None  # where the idle stretch began: what's cleared stays near it, so the farmer doesn't wander off
     while not stop.is_set():
         if g.d.human:
             await asyncio.sleep(0.2)  # the player is playing; only watch
@@ -401,6 +407,22 @@ async def keep_busy(g: Game, stop: asyncio.Event) -> dict:
                 await g.swing((rocks[0]["x"], rocks[0]["y"]))
                 done["rocks"] += 1
                 continue
+        if s["mine"] is None and s["energy"] > IDLE_ENERGY and not stop.is_set():
+            # above ground, the agent's thinking between scripts was a third of the day's idle time: forage and clear what's close
+            from . import work
+            anchor = anchor or tuple(s["tile"])
+            ax, ay = anchor
+            tx, ty = s["tile"]
+            near = list(await work.scan(g, IDLE_KINDS, [ax - IDLE_REACH, ay - IDLE_REACH, ax + IDLE_REACH, ay + IDLE_REACH]))
+            if near:
+                target = min(near, key=lambda t: abs(t[0] - tx) + abs(t[1] - ty))
+                try:
+                    got = await work.gather(g, [target])
+                except ActionError:
+                    got = {}
+                if got.get("done"):
+                    done["cleared"] = done.get("cleared", 0) + 1
+                    continue
         await g.step(10)
         done["ticks"] += 10
     return {k: v for k, v in done.items() if v}
