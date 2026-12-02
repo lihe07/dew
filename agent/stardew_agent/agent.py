@@ -110,14 +110,17 @@ class Usage:
     web: int = 0
     seconds: float = 0
     trims: int = 0  # cuts of stale context, each a cache miss
+    refreshes: int = 0  # requests that only kept the cache warm while a script ran
 
     def __str__(self) -> str:
         hit = self.cached / max(1, self.input + self.cached)
-        return f"{self.turns} turns, {self.input + self.cached:,} tokens in ({hit:.0%} cached), {self.output:,} out, {self.web} web lookups, {self.seconds:.0f}s thinking, {self.trims} trims"
+        return f"{self.turns} turns, {self.input + self.cached:,} tokens in ({hit:.0%} cached), {self.output:,} out, {self.web} web lookups, {self.seconds:.0f}s thinking, {self.trims} trims, {self.refreshes} cache refreshes"
 
 
 TRIM_AT = 20_000  # characters of stale context (about 5k tokens), at the least, worth one cache miss to cut
 TRIM_SHARE = 0.5  # ...and at least this share of the whole context
+KEEP_WARM = 240  # seconds between cache refreshes while waiting on a script (the gateway's cache lasts about 5 minutes)
+KEEP_WARM_MAX = 4  # refreshes in one wait: each costs about a tenth of a miss
 DOCS_KEPT = 4  # turns a doc result stays whole
 NEWS_KEPT = 4  # turns a wake-up's news (every action's result) stays whole
 REPLIES_KEPT = 4  # the agent's own replies kept whole: older ones keep the start of their thinking, and their scripts as a line
@@ -244,9 +247,11 @@ class Agent:
             if waiting and not (self.ctx.finished or r.error):
                 yield Step("agent", "waiting")
                 wake = asyncio.ensure_future(self._wake.wait())
+                warm = asyncio.ensure_future(self._keep_warm(wake))
                 async for s in self._during(wake):
                     yield s
                 wake.cancel()
+                warm.cancel()
                 if self._stop.is_set():
                     return
             if self.ctx.finished or r.error:
@@ -481,6 +486,7 @@ class Agent:
                 **({"thinking": {"type": "disabled"}} if self.effort == "off" else {"extra_body": {"output_config": {"effort": self.effort}}}),
             )
             sent = time.time()
+            self._last_request = request
             try:
                 response = await ask(self.client, **request)
             except anthropic.RateLimitError:
@@ -503,6 +509,23 @@ class Agent:
             empty += 1
             if empty >= 4:
                 raise ModelFailed("the model kept returning nothing")
+
+    async def _keep_warm(self, wake: asyncio.Future) -> None:
+        """While the agent waits on a script, ask the last request again now and then for one token: the gateway's cache lasts about
+        5 minutes, and a turn after a longer wait read the whole conversation uncached (v35's Spring 3: 38% from the cache). A
+        refresh reads it at the cached price, about a tenth of a miss; past KEEP_WARM_MAX of them, the miss is cheaper."""
+        for _ in range(KEEP_WARM_MAX):
+            done, _pending = await asyncio.wait({wake}, timeout=KEEP_WARM)
+            if done or not getattr(self, "_last_request", None):
+                return
+            request = {k: v for k, v in self._last_request.items() if k != "extra_body"}
+            try:
+                r = await ask(self.client, **{**request, "max_tokens": 1, "thinking": {"type": "disabled"}})
+            except Exception:  # a refresh is only a saving: never a reason to stop
+                return
+            self.usage.input += r.usage.input_tokens or 0
+            self.usage.cached += getattr(r.usage, "cache_read_input_tokens", 0) or 0
+            self.usage.refreshes += 1
 
     def _trim(self) -> None:
         """Cut what has gone stale, all at once when there's enough of it: every observation but the latest down to its status

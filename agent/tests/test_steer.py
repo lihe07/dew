@@ -136,3 +136,34 @@ def test_a_model_refusing_a_reasoning_effort_is_asked_again_without_it_from_then
     assert asyncio.run(agent_module.ask(client, model="q", extra_body={"output_config": {"effort": "low"}})) == "reply"
     assert ["extra_body" in r for r in sent] == [True, False, False]  # refused once, then never sent again
     agent_module.NO_EFFORT.clear()
+
+
+def test_a_long_wait_keeps_the_cache_warm_with_one_token_requests_up_to_a_limit(monkeypatch):
+    # the gateway's cache lasts about 5 minutes: v35's Spring 3 read 38% from it, waiting on long scripts
+    from types import SimpleNamespace
+    from stardew_agent import agent as agent_module
+    from conftest import FakeGame
+    from stardew_agent.script import Context
+    monkeypatch.setattr(agent_module, "KEEP_WARM", 0.02)
+    monkeypatch.setattr(agent_module, "KEEP_WARM_MAX", 3)
+    sent = []
+
+    class Messages:
+        async def create(self, **request):
+            sent.append(request)
+            return SimpleNamespace(usage=SimpleNamespace(input_tokens=10, cache_read_input_tokens=900))
+
+    b = agent_module.Agent(Context(FakeGame()), api_key="x", model="m", system="s")
+    b.client = SimpleNamespace(messages=Messages())
+    b._last_request = {"model": "m", "max_tokens": 6000, "messages": [{"role": "user", "content": "hi"}], "extra_body": {"output_config": {"effort": "low"}}}
+
+    async def go():
+        never = asyncio.get_running_loop().create_future()
+        await b._keep_warm(never)  # a long wait: refreshed up to the limit
+        woken = asyncio.get_running_loop().create_future()
+        woken.set_result(True)
+        await b._keep_warm(woken)  # woken at once: nothing sent
+
+    asyncio.run(go())
+    assert len(sent) == 3 and all(r["max_tokens"] == 1 and r["thinking"] == {"type": "disabled"} and "extra_body" not in r for r in sent)
+    assert sent[0]["messages"] == b._last_request["messages"] and b.usage.refreshes == 3 and b.usage.cached == 2700
