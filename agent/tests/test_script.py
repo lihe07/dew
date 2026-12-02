@@ -326,3 +326,25 @@ def test_from_sdk_import_and_go_x_y_just_work(make_runner, acts):
     why = asyncio.run(run_script(r, "from sdk import *\ngo(16, 23)\nprint('ok')"))
     assert why == ["the script ended"] and "printed: ok" in r.trace
     assert acts.log[0] == ("go", {"target": 16, "y": 23})
+
+
+def test_low_energy_eats_a_snack_but_not_what_a_bundle_needs(make_runner):
+    """Days ended at 5-7pm with food in the backpack: before tool work stops, the cheapest food that restores energy is eaten,
+    but never an item an open bundle still needs."""
+    r, ctx = make_runner({"player.energy": 10, "inventory": [
+        {"name": "Leek", "energy": 40, "price": 60, "stack": 1, "quality": 0},
+        {"name": "Salmonberry", "energy": 25, "price": 5, "stack": 3, "quality": 0},
+        {"name": "Wood", "energy": 0, "price": 2, "stack": 50, "quality": 0}]})
+    ate = []
+
+    async def bundles():
+        return [{"open": True, "done": False, "items": [{"name": "Leek", "given": False}]}]
+
+    async def eat(name):
+        ate.append(name)
+        ctx.game.values["player.energy"] = 35
+
+    ctx.game.bundles, ctx.game.eat = bundles, eat
+    assert asyncio.run(r._danger("gather", {})) is None and ate == ["Salmonberry"]  # no LowEnergy: the day goes on
+    ctx.game.values.update({"player.energy": 10, "inventory": [{"name": "Leek", "energy": 40, "price": 60, "stack": 1, "quality": 0}]})
+    assert type(asyncio.run(r._danger("gather", {}))).__name__ == "LowEnergy"  # only a bundle's Leek: warn instead

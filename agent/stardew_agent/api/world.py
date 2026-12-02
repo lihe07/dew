@@ -82,6 +82,11 @@ class World(Api):
             if s["clock"] < EARLY_NIGHT and s["energy"] >= SPARE_ENERGY * s["max"]:
                 raise ActionError(f"not sleeping at {s['clock'] // 100}:{s['clock'] % 100:02d} with {int(s['energy'])} energy: that would end the "
                                   "day with most of it unused. Carry on (fish, forage, clear, greet, cc.give()), or sleep(force=True) if you mean it")
+            if s["clock"] < EARLY_NIGHT and (food := await work.spare_food(ctx.game)):  # tired, but there's food: the day can go on
+                f = food[0]
+                raise ActionError(f"not sleeping at {s['clock'] // 100}:{s['clock'] % 100:02d}: you're tired ({int(s['energy'])} energy), but "
+                                  f"backpack['{f['name']}'].eat() gives {f['energy']} more, and the day lasts till midnight. Eat, then "
+                                  "carry on; or sleep(force=True) if you mean it")
         result = await ctx.game.sleep()
         ctx.finished = True
         return result

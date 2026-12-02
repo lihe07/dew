@@ -101,6 +101,13 @@ def test_sleep_and_a_profession_choice_end_the_day_and_raw_input_is_limited(ctx)
     call(ctx, "sleep", force=True)
     assert ctx.finished
     ctx.finished = False
+    ctx.game.values.update({"time.clock": 1900, "player.energy": 40, "inventory": [{"name": "Salmonberry", "energy": 25, "price": 5, "stack": 2, "quality": 0}]})
+    with pytest.raises(ActionError, match=r"backpack\['Salmonberry'\].eat\(\) gives 25 more"):  # tired, but there's food
+        call(ctx, "sleep")
+    ctx.game.values["inventory"] = []
+    call(ctx, "sleep")  # tired, and nothing to eat: an early night is fine
+    assert ctx.finished
+    ctx.finished = False
     ctx.game.values.update({"time.clock": 2200})  # late enough
     call(ctx, "sleep")
     assert ctx.finished

@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import api, combat, wasm_host
+from . import api, combat, wasm_host, work
 from .api.base import Api, record
 from .api import base as api_base
 from .common import Outcome, UntilStop
@@ -817,6 +817,8 @@ class Runner:
         found: dict[str, Surprise] = {}
         if s["hp"] < LOW_HEALTH * s["maxh"]:
             found["health"] = LowHealth(f"health is low ({s['hp']}/{s['maxh']})")
+        if s["energy"] < LOW_ENERGY and await self._snack(s):
+            s["energy"] = (await self.ctx.game.read(STATUS))["energy"]
         if s["energy"] < LOW_ENERGY:
             found["energy"] = LowEnergy(f"energy is low ({int(s['energy'])}): tool work stops soon, but the day isn't over and you haven't "
                                         "passed out. Eat something, or go on with work that costs no energy (walking, talking, shopping, "
@@ -830,6 +832,23 @@ class Runner:
         if new:
             self._note(f"SAFETY: {type(new[0]).__name__}: {new[0]}", "safety")
         return new[0] if new else None
+
+    async def _snack(self, s: dict) -> bool:
+        """Low on energy: eat the cheapest food that restores it (for its gold), but no item an open bundle still needs, so the day goes
+        on instead of ending early. Returns whether it ate. Days ended at 5-7pm with food or money on hand."""
+        g = self.ctx.game
+        try:
+            meal = next(iter(await work.spare_food(g)), None)
+        except BridgeError:
+            return False
+        if not meal:
+            return False
+        try:
+            await g.eat(meal["name"])
+        except (BridgeError, ActionError):
+            return False
+        self._note(f"SAFETY: energy was {int(s['energy'])}: ate {meal['name']} (+{meal['energy']} energy) to keep the day going", "safety")
+        return True
 
     async def _walk_home(self, s: dict) -> int | None:
         """Game minutes to walk home, estimated again when the location changes or every 30 game minutes."""

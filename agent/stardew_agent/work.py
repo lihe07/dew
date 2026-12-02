@@ -575,6 +575,16 @@ async def enter_mine(g: Game, to: int | None) -> None:
         raise ActionError("couldn't get into the mines")
 
 
+async def spare_food(g: Game) -> list[dict]:
+    """Food in the backpack that restores energy and no open bundle still needs, the best value (energy for its gold) first."""
+    try:
+        needed = {i["name"] for b in await g.bundles() or [] if b["open"] and not b["done"] for i in b["items"] if not i["given"]}
+    except (ActionError, AttributeError, KeyError, TypeError):
+        needed = set()
+    food = [i for i in await g.inventory() or [] if (i.get("energy") or 0) > 0 and i["name"] not in needed]
+    return sorted(food, key=lambda i: (i.get("price") or 0) / max(1, i["energy"]))
+
+
 DIG_ROUNDS = 20  # rounds of the nearest few rocks (or a fight) before giving up on a floor's ladder
 DIG_EACH = 3  # rocks broken a round, between looks for the ladder
 
