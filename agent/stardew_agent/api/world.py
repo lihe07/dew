@@ -73,30 +73,31 @@ class World(Api):
 
     @action
     async def sleep(self, ctx: Any, force: Any = False) -> Any:
-        """Go home to bed: the day ends. Before 6pm with energy to spare it refuses (a script that ends with sleep() would end the day
-        whenever its work stops early); force=True goes anyway."""
+        """Go home to bed: the day ends. Before 9pm with energy to spare (or food to eat), it first clears the farm until 9pm or until
+        tired, then goes; force=True (from 6pm) goes at once."""
         if ctx.today and await ctx.game.read("time.total") != ctx.today:  # an earlier sleep() went to bed and the night passed
             ctx.finished = True
             return {"went_to_bed": "earlier: the night has passed"}
         clock = await ctx.game.read("time.clock")
         if force and clock < FORCE_FROM:  # v18 forced bed at 4:40pm and 7:10pm, v21 at 6:30pm: force is for the evening only
             force = False
+        evening = None
         if not force:
             s = await ctx.game.read({"clock": "time.clock", "energy": "player.energy", "max": "player.max_energy"})
-            if s["clock"] < EARLY_NIGHT and s["energy"] >= SPARE_ENERGY * s["max"]:
-                # agents asked again and again in the evening: hand them work they can run as it is
-                raise ActionError(f"not sleeping at {s['clock'] // 100}:{s['clock'] % 100:02d} with {int(s['energy'])} energy: that would end the "
-                                  "day with most of it unused. If nothing's planned, run this as it is: "
-                                  "go(\"Farm\"); with until(time=\"11:00 pm\", energy=60): gather([\"weeds\", \"twigs\", \"stone\", \"trees\"]) "
-                                  "(clearing pays in wood and stone), then sleep(). Or fish, forage, greet; sleep(force=True) only if you mean it")
-            if s["clock"] < EARLY_NIGHT and (food := await work.spare_food(ctx.game)):  # tired, but there's food: the day can go on
-                f = food[0]
-                raise ActionError(f"not sleeping at {s['clock'] // 100}:{s['clock'] % 100:02d}: you're tired ({int(s['energy'])} energy), but "
-                                  f"backpack['{f['name']}'].eat() gives {f['energy']} more, and the day lasts till midnight. Eat, then "
-                                  "carry on; or sleep(force=True) if you mean it")
+            keep = SPARE_ENERGY * s["max"]
+            if s["clock"] < EARLY_NIGHT and (s["energy"] >= keep or await work.spare_food(ctx.game)):
+                # too early with energy (or food) left: the evening's clearing first, then bed; refusing cost a turn each time
+                evening = await work.evening(ctx.game, EARLY_NIGHT, keep)
+                now = await ctx.game.read({"clock": "time.clock", "energy": "player.energy", "text": "time.text"})
+                if now["clock"] < EARLY_NIGHT and (now["energy"] >= keep or await work.spare_food(ctx.game)):
+                    # the clearing stopped early (the farm's pace, nothing left, a full backpack) with the day still to use: not bed yet
+                    got = ", ".join(f"{k} {n}" for k, n in (evening.get("got") or {}).items()) or "nothing"
+                    raise ActionError(f"not sleeping yet: cleared {evening.get('cleared', 0)} on the farm before bed (got {got}), but it's "
+                                      f"{now['text']} with {int(now['energy'])} energy: the day isn't over. Plan the rest: fish, forage, "
+                                      "the mines, greet, cc.give(); sleep(force=True) from 6pm if you mean it")
         result = await ctx.game.sleep()
         ctx.finished = True
-        return result
+        return {"evening": evening, **result} if evening else result
 
     @action
     async def soak(self, ctx: Any, until: Any = None) -> Any:

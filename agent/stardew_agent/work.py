@@ -582,6 +582,47 @@ async def enter_mine(g: Game, to: int | None) -> None:
         raise ActionError("couldn't get into the mines")
 
 
+EVENING_KINDS = {"weeds", "twigs", "stone", "trees"}  # what an early sleep() clears on the farm before going to bed
+EVENING_EACH = 4  # targets a round, between looks at the clock and energy
+
+
+async def evening(g: Game, until: int, keep: float) -> dict:
+    """Clear the farm, the nearest few at a time, until the clock reaches until or energy falls to keep (eating spare food first):
+    what an early sleep() does instead of refusing. Agents asked to sleep again and again with energy left (v24: eight times from
+    6:20pm), a turn each; the evening was lost either way."""
+    out: dict = {"cleared": 0, "got": {}, "ate": []}
+    if await g.read("location.name") != "Farm":
+        await g.go("Farm")
+    skipped: set[Tile] = set()
+    for _ in range(60):
+        s = await g.read({"clock": "time.clock", "energy": "player.energy"})
+        if s["clock"] >= until:
+            break
+        if s["energy"] < keep:
+            food = await spare_food(g)
+            if not food:
+                break
+            await g.eat(food[0]["name"])
+            out["ate"].append(food[0]["name"])
+            continue
+        me = tuple(await g.read("player.tile"))
+        near = sorted((t for t in await scan(g, EVENING_KINDS) if t not in skipped), key=lambda t: abs(t[0] - me[0]) + abs(t[1] - me[1]))[:EVENING_EACH]
+        if not near:
+            break
+        try:
+            r = await gather(g, near)
+        except Full:
+            break
+        out["cleared"] += r.get("done", 0)
+        for k, n in (r.get("got") or {}).items():
+            out["got"][k] = out["got"].get(k, 0) + n
+        if not r.get("done"):
+            skipped.update(near)
+        if "pace" in str(r.get("why_left", "")) or "backpack is full" in str(r.get("why_left", "")):
+            break
+    return {k: v for k, v in out.items() if v}
+
+
 async def spare_food(g: Game) -> list[dict]:
     """Food in the backpack that restores energy and no open bundle still needs, the best value (energy for its gold) first."""
     try:

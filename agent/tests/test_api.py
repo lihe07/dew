@@ -95,22 +95,47 @@ def test_place_names_ignore_case_and_a_wrong_one_says_the_nearest(ctx):
         call(ctx, "Shop.buy", "Parsnip Seeds", me=api.trade.Shop({"place": "SeedShop", "name": "SeedShop", "x": 4, "y": 19}))
 
 
-def test_sleep_and_a_profession_choice_end_the_day_and_raw_input_is_limited(ctx):
-    with pytest.raises(ActionError, match="not sleeping at 9:00 with 200 energy"):  # an early night with energy to spare
+def test_sleep_and_a_profession_choice_end_the_day_and_raw_input_is_limited(ctx, monkeypatch):
+    from stardew_agent import work
+
+    evenings = []
+
+    async def evening(g, until, keep):  # an early night clears the farm first (refusing cost a turn each time: v24, eight times)
+        evenings.append((until, keep))
+        g.values["time.clock"] = until  # the clearing ran to 9pm
+        return {"cleared": 12, "got": {"Wood": 9}}
+
+    monkeypatch.setattr(work, "evening", evening)
+    out = call(ctx, "sleep")  # 9am with 200 energy: the evening's clearing, then bed
+    assert ctx.finished and evenings == [(2100, 67.5)] and out["evening"] == {"cleared": 12, "got": {"Wood": 9}}
+    ctx.finished = False
+    ctx.game.values["time.clock"] = 900
+    call(ctx, "sleep", force=True)  # force doesn't skip it before 6pm
+    assert len(evenings) == 2
+    ctx.finished = False
+
+    async def stops_early(g, until, keep):  # the farm's pace stopped the clearing at 11:40am: not bed yet
+        g.values["time.clock"] = 1140
+        return {"cleared": 58, "got": {"Wood": 95}}
+
+    monkeypatch.setattr(work, "evening", stops_early)
+    ctx.game.values["time.clock"] = 900
+    with pytest.raises(ActionError, match="not sleeping yet: cleared 58 on the farm before bed"):
         call(ctx, "sleep")
-    with pytest.raises(ActionError, match="not sleeping at 9:00"):  # and force doesn't skip it before 6pm
-        call(ctx, "sleep", force=True)
     assert not ctx.finished
+    monkeypatch.setattr(work, "evening", evening)
+    ctx.finished = False
     ctx.game.values["time.clock"] = 1830
     call(ctx, "sleep", force=True)  # in the evening it does
-    assert ctx.finished
+    assert ctx.finished and len(evenings) == 2
     ctx.finished = False
     ctx.game.values.update({"time.clock": 1900, "player.energy": 40, "inventory": [{"name": "Salmonberry", "energy": 25, "price": 5, "stack": 2, "quality": 0}]})
-    with pytest.raises(ActionError, match=r"backpack\['Salmonberry'\].eat\(\) gives 25 more"):  # tired, but there's food
-        call(ctx, "sleep")
-    ctx.game.values["inventory"] = []
-    call(ctx, "sleep")  # tired, and nothing to eat: an early night is fine
-    assert ctx.finished
+    call(ctx, "sleep")  # tired, but there's food: the evening (which eats it) first
+    assert len(evenings) == 3
+    ctx.finished = False
+    ctx.game.values.update({"time.clock": 1900, "inventory": []})
+    call(ctx, "sleep")  # tired, and nothing to eat: straight to bed
+    assert ctx.finished and len(evenings) == 3
     ctx.finished = False
     ctx.game.values.update({"time.clock": 2200})  # late enough
     call(ctx, "sleep")
