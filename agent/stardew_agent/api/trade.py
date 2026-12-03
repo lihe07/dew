@@ -63,14 +63,27 @@ class Chest(Api):
         at = b.ints([self.ref.get("x"), self.ref.get("y")], 2, "a chest's tile", "(x, y)")
         await ctx.game.open_chest(b.text(self.ref.get("place"), "place"), tuple(at))
 
+    @staticmethod
+    async def _close(ctx: Any) -> None:
+        """Close the chest again: left open, it stops the game's clock (one player) until the next action, which a script that
+        then only loops never takes (v44's stalls at 6:40pm and 8:30pm)."""
+        if await ctx.game.read("menu.type") == "ItemGrabMenu":
+            await ctx.game.close_menu()
+
     @action
     async def put(self, ctx: Any, item: Any, count: Any = None) -> Any:
         """Put a stack (or count of it) in it; "all" puts everything but tools."""
         await self._open(ctx)
-        return await ctx.game.container("put", b.item(item), b.count(count))
+        try:
+            return await ctx.game.container("put", b.item(item), b.count(count))
+        finally:
+            await self._close(ctx)
 
     @action
     async def take(self, ctx: Any, item: Any = "all", count: Any = None) -> Any:
         """Take a stack (or count of it) out of it, or everything."""
         await self._open(ctx)
-        return await ctx.game.container("take", b.item(item), b.count(count))
+        try:
+            return await ctx.game.container("take", b.item(item), b.count(count))
+        finally:
+            await self._close(ctx)
