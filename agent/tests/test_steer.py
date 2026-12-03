@@ -177,3 +177,28 @@ def test_last_nights_news_isnt_in_the_next_mornings_first_message(make_agent):
     asyncio.run(play(b, prompt="Morning report"))
     first = last_text(sent[0])
     assert first.startswith("Morning report") and "went_to_bed" not in first and "the day ended" not in first
+
+
+def test_a_content_filter_false_alarm_is_asked_again_before_the_day_is_given_up(monkeypatch):
+    # v44's Spring 15: a forest map tripped the gateway's content filter, and the agent stopped for the day at 7:30am
+    import anthropic, httpx
+    from types import SimpleNamespace
+    from stardew_agent import agent as agent_module
+    from conftest import FakeGame
+    from stardew_agent.script import Context
+    tries = []
+
+    class Messages:
+        async def create(self, **request):
+            tries.append(request["messages"][-1]["content"][-1]["text"])
+            if len(tries) < 3:
+                raise anthropic.BadRequestError("blocked", response=httpx.Response(400, request=httpx.Request("POST", "http://x")),
+                                                body={"type": "error", "error": {"type": "content_policy_violation"}})
+            return SimpleNamespace(content=[SimpleNamespace(type="text", text="ok")], usage=SimpleNamespace(input_tokens=1, output_tokens=1), id="r", stop_reason="end_turn")
+
+    b = agent_module.Agent(Context(FakeGame()), api_key="x", model="m", system="s")
+    b.client = SimpleNamespace(messages=Messages())
+    b.messages = [{"role": "user", "content": [{"type": "text", "text": "Farmer: Forest (9,25)\n##..##\n..@.."}]}]
+    reply = asyncio.run(b._send())
+    assert reply.content[0].text == "ok" and len(tries) == 3
+    assert "##" in tries[0] and "##" in tries[1] and tries[2] == "Farmer: Forest (9,25)\n(the map is left out this turn)"

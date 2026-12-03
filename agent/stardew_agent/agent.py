@@ -503,7 +503,7 @@ class Agent:
         """One model call, tried again as each failure allows: rate limits back off, a refused account waits a few minutes (it has
         been momentary), images go when the model refuses them, and an empty reply is asked again."""
         started = time.monotonic()
-        limited = empty = 0
+        limited = empty = blocked = 0
         while True:
             request = dict(
                 model=self.model, max_tokens=6000, tools=TOOLS, messages=marked(self.messages),
@@ -525,6 +525,15 @@ class Agent:
                 if self.images and "unsupported_input_type" in f"{ex} {ex.body}":
                     self.images = False
                     self._drop_images()
+                    continue
+                if "content_policy" in f"{ex} {ex.body}" and blocked < 3:
+                    # a false alarm on a farm's map stopped v44's agent for a whole day at 7:30am: ask again, then without the
+                    # latest look around, then with every stale part cut, before giving up
+                    blocked += 1
+                    if blocked == 2:
+                        self._blank_latest_view()
+                    elif blocked == 3:
+                        self._trim(force=True)
                     continue
                 raise ModelFailed(f"the gateway rejected the request: {ex.message[:300]}") from None
             self._count(response, time.monotonic() - started)
@@ -554,7 +563,17 @@ class Agent:
             self.usage.refreshes += 1
             self._answered_at = time.monotonic()  # the cache's five minutes start again
 
-    def _trim(self) -> None:
+    def _blank_latest_view(self) -> None:
+        """The newest look around (the map and status the agent was shown) as a one-line note."""
+        for m in reversed(self.messages):
+            if m["role"] != "user":
+                continue
+            for b in m["content"]:
+                if b.get("type") == "text" and b["text"].startswith("Farmer:"):
+                    b["text"] = b["text"].split("\n", 1)[0] + "\n(the map is left out this turn)"
+            return
+
+    def _trim(self, force: bool = False) -> None:
         """Cut what has gone stale, all at once when there's enough of it: every observation but the latest down to its status
         line, doc results from more than DOCS_KEPT turns ago down to a note, and the news of wake-ups more than NEWS_KEPT ago down
         to the player's words and why it woke (the log keeps it all, for the planner). Any edit to an old block makes the rest of the
@@ -591,7 +610,7 @@ class Agent:
         # a cut makes the next request miss the cache for everything after it (the cache matches a whole earlier prefix), so it costs
         # about a full uncached read: with cached tokens at a tenth of the price, it pays only once the stale part is a good share of
         # the whole. v33 cut every few turns at the old 20k characters and read 56% of its tokens from the cache, not 99%.
-        if stale < max(TRIM_AT, whole * TRIM_SHARE):
+        if not force and stale < max(TRIM_AT, whole * TRIM_SHARE):
             return
         self.usage.trims += 1
         for b, short in cuts:
