@@ -485,3 +485,12 @@ def test_a_script_still_starting_up_isnt_ended_for_doing_nothing(make_runner):
             await r._spinning(starting)
 
     asyncio.run(go())
+
+
+def test_a_script_looping_while_the_clock_stands_still_is_ended_by_real_time(make_runner, monkeypatch):
+    # v44's Spring 18: `while backpack.free <= 2:` spun with the game clock paused (a menu open), so game minutes never added up
+    monkeypatch.setattr(script, "SPIN_SECONDS", 0.3)
+    monkeypatch.setattr(script, "SPIN_CHECK", 0.05)
+    r, ctx = make_runner({"time.clock": 1840})  # the clock never moves
+    why = asyncio.run(run_script(r, "n = 0\nwhile True:\n    n += 1\n", timeout=5))
+    assert "real minutes without an action, at line" in str(why)

@@ -35,6 +35,7 @@ MAX_SECONDS = 30 * 60  # real time per script
 LAST_CALL = 30  # game minutes of margin: once the walk home plus this no longer fits before 2am, only going home runs
 REPLACE_GRACE = 30  # real seconds a script runs before run(slot=1) may replace it (drop(1) stops it any time)
 SPIN_MINUTES = 60  # game minutes a script may run without an action before it's ended: v30's `while backpack.full:` in Town
+SPIN_SECONDS = 180  # ...or real seconds, for when the game clock stands still
 SPIN_CHECK = 5  # real seconds between looks at that           # spun from 2:50pm until the farmer passed out at 2am
 MAX_LOGS = 200  # log lines per script
 QUEUE = 3  # script slots: the running one, and two waiting their turn
@@ -898,6 +899,11 @@ class Runner:
         if not script.line:  # still starting up: on a loaded machine (v44, load 76) that took minutes, and the guard killed 51
             script.acted = (time.monotonic(), await self._clock())  # scripts in a row before any of them ran a line; it counts from line 1
             return
+        idle_for = time.monotonic() - script.acted[0]
+        if idle_for >= SPIN_SECONDS:  # the game clock can stand still (a menu open pauses it): v44 spun 30 real minutes so
+            raise Kill(f"it ran {idle_for / 60:.0f} real minutes without an action, at line {script.line}: a loop that never ends "
+                       "(a `while` whose condition nothing in it changes?), or reading tiles one by one: here.find(kind) and "
+                       "here.map() read a whole place at once")
         now = await self._clock()
         if now is not None and now - script.acted[1] >= SPIN_MINUTES:
             raise Kill(f"it ran {now - script.acted[1]} game minutes without an action, at line {script.line}, while the day went by: a loop "
