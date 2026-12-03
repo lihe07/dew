@@ -469,3 +469,19 @@ def test_the_sdk_imports_under_any_name_agents_guess(make_runner, acts):
                                     "plant('Parsnip Seeds', Area(1, 1, 1, 2))\n"))
     assert "error" not in str(why).lower(), why
     assert names(acts) == ["plant"]
+
+
+def test_a_script_still_starting_up_isnt_ended_for_doing_nothing(make_runner):
+    # v44's Spring 8 on a loaded machine: scripts took minutes to start, and 51 were ended at line 0 before running a line
+    r, ctx = make_runner({"time.clock": 900})
+    starting = script.Script("go('Farm')\n", "slow start", [])
+    starting.acted = (0, 5 * 60)  # 4 game hours before 9am
+
+    async def go():
+        await r._spinning(starting)  # line 0: not counted
+        starting.line = 3
+        starting.acted = (0, 5 * 60)
+        with pytest.raises(script.Kill, match="without an action, at line 3"):
+            await r._spinning(starting)
+
+    asyncio.run(go())

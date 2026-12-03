@@ -895,6 +895,9 @@ class Runner:
         script.spin_checked = time.monotonic()
         if self.current is not None or script.acted[1] is None:  # an action is running: its time is the action's
             return
+        if not script.line:  # still starting up: on a loaded machine (v44, load 76) that took minutes, and the guard killed 51
+            script.acted = (time.monotonic(), await self._clock())  # scripts in a row before any of them ran a line; it counts from line 1
+            return
         now = await self._clock()
         if now is not None and now - script.acted[1] >= SPIN_MINUTES:
             raise Kill(f"it ran {now - script.acted[1]} game minutes without an action, at line {script.line}, while the day went by: a loop "
